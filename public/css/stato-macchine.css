@@ -1,0 +1,43 @@
+/* Monitor pubblico: sfondo uniforme e dimensioni fluide su tutti i display. */
+.machine-status-page { background: #003366; color: #f1f5f9; min-height: 100vh; min-height: 100dvh; font-size: clamp(1rem, .65rem + .55vw, 2rem); }
+.machine-status-page, .machine-status-page * { box-sizing: border-box; }
+.machine-status-page .header { background: #003366; padding: clamp(12px, 1.5vw, 32px) clamp(16px, 2.5vw, 64px); }
+.machine-status-page .header .logo img { height: clamp(40px, 4vw, 90px); max-width: 100%; object-fit: contain; }
+.machine-status-page .guest-content { display: block; padding: clamp(16px, 2.5vw, 64px); padding-top: 0; min-width: 0; width: 100%; }
+.machine-monitor { width: 100%; min-width: 0; }
+.machine-monitor h1 { color: #fff; font-size: clamp(1.75rem, 2.5vw, 4rem); margin-top: .5em; }
+.machine-monitor p { line-height: 1.6; color: #dbeafe; overflow-wrap: anywhere; }
+#fullscreen { float: right; margin: 8px 0 16px 16px; padding: .7em 1em; border: 1px solid #93c5fd; border-radius: 8px; background: transparent; color: #fff; font: inherit; cursor: pointer; }
+#fullscreen:hover { background: #ffffff14; }
+#fullscreen:focus-visible { outline: 3px solid #facc15; outline-offset: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 16px; clear: both; }
+.state { display: inline-flex; align-items: center; gap: .6em; padding: .5em .9em; border-radius: 2em; font-weight: bold; white-space: nowrap; background: #e5e7eb; color: #374151; }
+.state::before { content: ""; width: .75em; height: .75em; flex-shrink: 0; border-radius: 50%; background: currentColor; }
+.spenta { background: #fee2e2; color: #b91c1c; }
+.accesa { background: #fef08a; color: #713f12; }
+.accesa::before { background: #facc15; border: 1px solid #a16207; }
+.produzione { background: #dcfce7; color: #15803d; }
+.table-wrap { width: 100%; clear: both; }
+table { width: 100%; border-collapse: collapse; text-align: left; table-layout: fixed; }
+th, td { padding: clamp(12px, 1.2vw, 32px); border-bottom: 1px solid #ffffff30; overflow-wrap: anywhere; }
+th { color: #bfdbfe; font-size: .9em; }
+th:first-child { width: 32%; }
+td:first-child { font-weight: bold; color: #fff; }
+#status-error { padding: 16px; color: #fecaca; background: #7f1d1d; border-radius: 8px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 600px) {
+    #fullscreen { float: none; margin: 8px 0; }
+    table, tbody { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tr { display: block; padding: 12px 0; border-top: 1px solid #ffffff40; }
+    td { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); align-items: center; gap: 12px; padding: 10px 0; border: 0; }
+    td::before { content: attr(data-label); font-size: .85em; font-weight: normal; color: #bfdbfe; }
+    td .state { justify-self: start; max-width: 100%; white-space: normal; }
+}
+
+/* Logo, titolo e comando rimangono sulla stessa riga anche su smartphone. */
+.machine-status-page .header { display: flex; align-items: center; justify-content: flex-start; gap: clamp(10px, 2vw, 40px); }
+.machine-status-page .header .logo { flex: 0 1 auto; min-width: 0; }
+.machine-status-page .header .logo img { display: block; max-width: clamp(56px, 16vw, 240px); height: auto; max-height: clamp(40px, 4vw, 90px); }
+.machine-status-page .header h1 { flex: 1; min-width: 0; margin: 0; color: #fff; font-size: clamp(1rem, 2.5vw, 4rem); line-height: 1.2; }
+.machine-status-page .header #fullscreen { float: none; flex: 0 0 auto; margin: 0 0 0 auto; font-size: clamp(.75rem, 1.2vw, 1.75rem); padding: .7em .8em; }

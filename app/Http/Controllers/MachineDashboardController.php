@@ -15,6 +15,45 @@ class MachineDashboardController extends Controller
         ]);
     }
 
+    public function publicIndex(): View
+    {
+        return view("stato-macchine.index", [
+            "refreshSeconds" => max(5, (int) config("machines.refresh_seconds", 10)),
+        ]);
+    }
+
+    // Pubblica solo identità e stato, senza endpoint OPC UA o dati di produzione.
+    public function publicStatus(): JsonResponse
+    {
+        $response = $this->status();
+        if ($response->getStatusCode() !== 200) {
+            return $response;
+        }
+
+        $snapshot = $response->getData(true);
+        $machines = collect($snapshot["machines"])->map(function (array $item) {
+            $machine = $item["machine"] ?? [];
+            $online = strtolower(trim($item["connection"]["state"] ?? "")) === "online";
+            $state = strtolower(trim($machine["state"] ?? ""));
+
+            return [
+                "name" => $machine["name"] ?? "-",
+                "plant" => $machine["plant"] ?? "-",
+                "department" => $machine["department"] ?? "-",
+                "state" => ! $online || $state === "spenta" ? "spenta" : match ($state) {
+                    "lavorazione", "produzione" => "produzione",
+                    "accesa" => "accesa",
+                    default => "sconosciuto",
+                },
+            ];
+        })->sortBy([["plant", "asc"], ["department", "asc"], ["name", "asc"]])->values();
+
+        return response()->json([
+            "generated_at" => $snapshot["generated_at"] ?? null,
+            "machines" => $machines,
+        ])->withHeaders($this->noCacheHeaders());
+    }
+
     // Legge lo stato prodotto dallo scanner e restituisce i dati alla dashboard.
     public function status(): JsonResponse
     {

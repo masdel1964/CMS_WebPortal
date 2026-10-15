@@ -15,12 +15,14 @@
     @endphp
     <title>@yield('title', $organizationName)</title>
     <link rel="stylesheet" href="{{ asset('css/guest.css') }}?v={{ filemtime(public_path('css/guest.css')) }}">
+    @stack("styles")
 </head>
-<body>
+<body class="@yield('body-class')">
     <header class="header">
         <div class="logo">
             <img src="{{ $organizationLogoUrl }}" alt="{{ $organizationName }}">
         </div>
+        @yield("header-content")
     </header>
 
     <div class="guest-content">

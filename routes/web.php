@@ -32,6 +32,12 @@ Route::get("/", function () {
     return view("welcome");
 });
 
+// Monitoraggio pubblico delle macchine, senza autenticazione.
+Route::get("/stato-macchine", [MachineDashboardController::class, "publicIndex"])
+    ->name("stato-macchine.index");
+Route::get("/stato-macchine/status", [MachineDashboardController::class, "publicStatus"])
+    ->name("stato-macchine.status");
+
 // Mostra la dashboard con meteo della sede e widget abilitati.
 Route::get("/dashboard", function () {
     $dashboardWidgets = AppSetting::dashboardWidgets();
