@@ -1,0 +1,148 @@
+/* Stili delle pagine pubbliche, di accesso e registrazione. */
+
+body {
+    height: 100%;
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f4f6f9;
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+/* HEADER uguale a app.css (ma senza auth info) */
+.header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #003366;
+    padding: 10px 20px;
+}
+.header .logo img {
+    height: 50px;
+}
+
+/* CORPO CENTRALE */
+.guest-content {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 40px;
+}
+
+/* CARD FORM */
+.guest-card {
+    background: white;
+    padding: 30px 40px;
+    border-radius: 10px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    width: 100%;
+    max-width: 400px;
+    text-align: center;
+}
+.welcome-custom-text {
+    white-space: pre-line;
+    color: #243b53;
+    line-height: 1.55;
+}
+
+.guest-card h2, .guest-card h1 {
+    margin-bottom: 20px;
+    color: #003366;
+}
+.guest-card form div {
+    margin-bottom: 15px;
+    text-align: left;
+}
+.guest-card label {
+    display: block;
+    font-weight: bold;
+    margin-bottom: 5px;
+}
+.guest-card input[type="text"],
+.guest-card input[type="email"],
+.guest-card input[type="password"] {
+    width: 100%;
+    padding: 10px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+}
+.guest-card button {
+    background: #0055aa;
+    color: white;
+    border: none;
+    padding: 12px 18px;
+    border-radius: 6px;
+    cursor: pointer;
+    width: 100%;
+    font-size: 16px;
+}
+.guest-card button:hover {
+    background: #003366;
+}
+.guest-card a {
+    color: #0055aa;
+    text-decoration: none;
+}
+.guest-card a:hover {
+    text-decoration: underline;
+}
+
+/* FOOTER uguale a app.css */
+.footer {
+    display: none;
+    justify-content: flex-end;
+    background: #003366;
+    color: white;
+    padding: 10px 20px;
+}
+
+
+/* ========== MIGLIORIE IMPAGINAZIONE ========== */
+* {
+    box-sizing: border-box;
+}
+
+html {
+    height: 100%;
+}
+
+.header {
+    padding: 10px clamp(14px, 3vw, 24px);
+}
+
+.header .logo img {
+    max-width: 220px;
+    object-fit: contain;
+}
+
+.guest-content {
+    padding: clamp(18px, 6vw, 40px);
+}
+
+.guest-card {
+    padding: clamp(22px, 5vw, 34px);
+    border-radius: 8px;
+}
+
+.guest-card input[type="text"],
+.guest-card input[type="email"],
+.guest-card input[type="password"] {
+    box-sizing: border-box;
+    font: inherit;
+}
+
+.guest-card input[type="checkbox"] {
+    width: auto;
+}
+
+.guest-card input[type="checkbox"] + label {
+    display: inline;
+    margin-left: 6px;
+    font-weight: normal;
+}
+
+.footer {
+    padding: 10px clamp(14px, 3vw, 24px);
+}
