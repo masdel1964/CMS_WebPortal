@@ -575,11 +575,12 @@ Route::middleware("auth")->group(function () {
             $organizationLogoPath = AppSetting::organizationLogoPath();
             $printsEnabled = AppSetting::printsEnabled();
             $dashboardWidgets = AppSetting::dashboardWidgets();
+            $publicDashboard = AppSetting::publicDashboardSettings();
             $exchangeDatabase = AppSetting::exchangeDatabaseConfig();
             $exchangeDatabaseDrivers = AppSetting::exchangeDatabaseDrivers();
             $exchangeDatabaseDefaultPorts = AppSetting::exchangeDatabaseDefaultPorts();
 
-            return view("configurazione.index", compact("authMode", "modes", "sessionTimeoutMinutes", "multipleSessionsAllowed", "organizationName", "organizationMailFrom", "smtp", "organizationLogoPath", "printsEnabled", "dashboardWidgets", "exchangeDatabase", "exchangeDatabaseDrivers", "exchangeDatabaseDefaultPorts"));
+            return view("configurazione.index", compact("authMode", "modes", "sessionTimeoutMinutes", "multipleSessionsAllowed", "organizationName", "organizationMailFrom", "smtp", "organizationLogoPath", "printsEnabled", "dashboardWidgets", "publicDashboard", "exchangeDatabase", "exchangeDatabaseDrivers", "exchangeDatabaseDefaultPorts"));
         })->name("configurazione.index");
 
         // Aggiorna le impostazioni generali del portale.
@@ -604,6 +605,9 @@ Route::middleware("auth")->group(function () {
                 "exchange_database_sqlsrv_encrypt" => ["required", "boolean"],
                 "exchange_database_sqlsrv_trust_certificate" => ["required", "boolean"],
                 "check_exchange_database" => ["nullable", "boolean"],
+                "public_pagination_enabled" => ["sometimes", "boolean"],
+                "public_pagination_seconds" => ["sometimes", "integer", "min:5", "max:300"],
+                "public_pagination_indicator" => ["sometimes", "boolean"],
                 "dashboard_widget_date" => ["required", "boolean"],
                 "dashboard_widget_weather" => ["required", "boolean"],
                 "dashboard_widget_summary" => ["required", "boolean"],
@@ -636,6 +640,11 @@ Route::middleware("auth")->group(function () {
             AppSetting::setValue(AppSetting::EXCHANGE_DATABASE_PASSWORD_KEY, $validated["exchange_database_password"] ?? "");
             AppSetting::setValue(AppSetting::EXCHANGE_DATABASE_SQLSRV_ENCRYPT_KEY, $validated["exchange_database_sqlsrv_encrypt"] ? "1" : "0");
             AppSetting::setValue(AppSetting::EXCHANGE_DATABASE_SQLSRV_TRUST_CERTIFICATE_KEY, $validated["exchange_database_sqlsrv_trust_certificate"] ? "1" : "0");
+            foreach (["enabled", "seconds", "indicator"] as $option) {
+                if (array_key_exists("public_pagination_".$option, $validated)) {
+                    AppSetting::setValue("machines.public.pagination.".$option, (string) (int) $validated["public_pagination_".$option]);
+                }
+            }
             AppSetting::setValue(AppSetting::DASHBOARD_WIDGET_DATE_KEY, $validated["dashboard_widget_date"] ? "1" : "0");
             AppSetting::setValue(AppSetting::DASHBOARD_WIDGET_WEATHER_KEY, $validated["dashboard_widget_weather"] ? "1" : "0");
             AppSetting::setValue(AppSetting::DASHBOARD_WIDGET_SUMMARY_KEY, $validated["dashboard_widget_summary"] ? "1" : "0");

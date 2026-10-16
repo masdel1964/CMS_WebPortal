@@ -18,6 +18,13 @@
     <p>Aggiornamento automatico ogni {{ $refreshSeconds }} secondi. Ultima lettura: <strong id="last-read">—</strong></p>
     <p id="status-error" role="alert" hidden></p>
     <p id="loading" role="status">Caricamento dello stato delle macchine…</p>
+    <nav id="pagination-controls" aria-label="Pagine macchine" hidden>
+        <button id="page-previous" type="button" aria-label="Pagina precedente">← Indietro</button>
+        <span id="page-indicator" role="status"></span>
+        <button id="page-pause" type="button">Pausa</button>
+        <button id="page-next" type="button" aria-label="Pagina successiva">Avanti →</button>
+        <progress id="page-progress" max="100" value="0" aria-label="Tempo trascorso nella pagina"></progress>
+    </nav>
     <div class="table-wrap">
         <table>
             <caption class="sr-only">Elenco e stato delle macchine</caption>
@@ -26,6 +33,7 @@
         </table>
     </div>
 </main>
+<script src="{{ asset('js/machine-pagination.js') }}?v={{ filemtime(public_path('js/machine-pagination.js')) }}"></script>
 <script>
 (() => {
     const url = @json(route('stato-macchine.status', [], false));
@@ -33,6 +41,7 @@
     const rows = document.getElementById('machine-rows');
     const error = document.getElementById('status-error');
     const loading = document.getElementById('loading');
+    const pagination = window.machinePagination(rows, @json($pagination));
     const labels = {spenta: 'Spenta', accesa: 'Accesa', produzione: 'Lavorazione', sconosciuto: 'Sconosciuto'};
     async function refresh() {
         try {
@@ -63,10 +72,12 @@
             loading.textContent = 'Nessuna macchina presente.';
             loading.hidden = data.machines.length > 0;
             error.hidden = true;
+            pagination.update();
         } catch (exception) {
             error.textContent = 'Impossibile aggiornare lo stato. ' + exception.message + ' Gli eventuali dati visualizzati si riferiscono all’ultima lettura riuscita.';
             error.hidden = false;
             loading.hidden = true;
+            pagination.update();
         } finally {
             window.setTimeout(refresh, refreshMs);
         }

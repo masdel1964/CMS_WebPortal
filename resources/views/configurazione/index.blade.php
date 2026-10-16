@@ -286,6 +286,39 @@
             </div>
             <div class="configuration-block">
                 <div class="configuration-block-heading">
+                    <h2>Dashboard pubblica — Visualizzazione su schermo</h2>
+                    <p>Le pagine si adattano allo spazio disponibile. Disattiva la rotazione per tornare alla tabella completa con scorrimento.</p>
+                </div>
+                <div class="menu-form configuration-form">
+                    <label class="check-field">
+                        <input type="hidden" name="public_pagination_enabled" value="0">
+                        <input id="public-pagination-enabled" type="checkbox" name="public_pagination_enabled" value="1" @checked(old("public_pagination_enabled", $publicDashboard["enabled"]))>
+                        <span>Rotazione automatica delle pagine</span>
+                    </label>
+                    <div id="public-pagination-options">
+                        <label for="public-pagination-seconds">Tempo per pagina (secondi)</label>
+                        <input id="public-pagination-seconds" type="number" name="public_pagination_seconds" min="5" max="300" required value="{{ old('public_pagination_seconds', $publicDashboard['seconds']) }}">
+                        <label class="check-field">
+                            <input type="hidden" name="public_pagination_indicator" value="0">
+                            <input type="checkbox" name="public_pagination_indicator" value="1" @checked(old("public_pagination_indicator", $publicDashboard["indicator"]))>
+                            <span>Mostra indicatore di pagina e conto alla rovescia</span>
+                        </label>
+                    </div>
+                    <p>Valori applicati alla prossima apertura o ricarica della dashboard pubblica.</p>
+                </div>
+                <div class="configuration-block-actions"><button type="submit" class="primary-action">Salva</button></div>
+            </div>
+            <script>
+                (() => {
+                    const enabled = document.getElementById('public-pagination-enabled');
+                    const options = document.getElementById('public-pagination-options');
+                    const update = () => { options.hidden = !enabled.checked; };
+                    enabled.addEventListener('change', update);
+                    update();
+                })();
+            </script>
+            <div class="configuration-block">
+                <div class="configuration-block-heading">
                     <h2>Widget Panoramica</h2>
                     <p>Controlla quali riquadri mostrare nella pagina Dashboard / Panoramica.</p>
                 </div>

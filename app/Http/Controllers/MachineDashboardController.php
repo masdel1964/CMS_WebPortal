@@ -18,6 +18,7 @@ class MachineDashboardController extends Controller
     public function publicIndex(): View
     {
         return view("stato-macchine.index", [
+            "pagination" => \App\Models\AppSetting::publicDashboardSettings(),
             "refreshSeconds" => max(5, (int) config("machines.refresh_seconds", 10)),
         ]);
     }

@@ -41,3 +41,10 @@ td:first-child { font-weight: bold; color: #fff; }
 .machine-status-page .header .logo img { display: block; max-width: clamp(56px, 16vw, 240px); height: auto; max-height: clamp(40px, 4vw, 90px); }
 .machine-status-page .header h1 { flex: 1; min-width: 0; margin: 0; color: #fff; font-size: clamp(1rem, 2.5vw, 4rem); line-height: 1.2; }
 .machine-status-page .header #fullscreen { float: none; flex: 0 0 auto; margin: 0 0 0 auto; font-size: clamp(.75rem, 1.2vw, 1.75rem); padding: .7em .8em; }
+
+/* I comandi occupano spazio prima della tabella, incluso nel calcolo delle pagine. */
+#pagination-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .6em; margin: .7em 0; }
+#pagination-controls[hidden], #pagination-controls [hidden], #machine-rows tr[hidden] { display: none !important; }
+#pagination-controls button { padding: .5em .8em; border: 1px solid #93c5fd; border-radius: 8px; background: #003366; color: #fff; font: inherit; cursor: pointer; }
+#pagination-controls button:focus-visible { outline: 3px solid #facc15; outline-offset: 3px; }
+#page-progress { width: 100%; height: 6px; accent-color: #93c5fd; }

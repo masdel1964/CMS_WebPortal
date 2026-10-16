@@ -355,6 +355,15 @@ class AppSetting extends Model
         return self::getValue(self::ORGANIZATION_LOGO_PATH_KEY);
     }
 
+    public static function publicDashboardSettings(): array
+    {
+        return [
+            "enabled" => self::getValue("machines.public.pagination.enabled", "0") === "1",
+            "seconds" => max(5, min(300, (int) self::getValue("machines.public.pagination.seconds", "15"))),
+            "indicator" => self::getValue("machines.public.pagination.indicator", "1") === "1",
+        ];
+    }
+
     // Indica quali riquadri della dashboard sono abilitati.
     public static function dashboardWidgets(): array
     {
