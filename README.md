@@ -6,6 +6,7 @@ Documentazione del codice attuale:
 - [Modulo Produzione: portale, base dati e integrazioni](documenti/PRODUZIONE.md)
 - [Installazione e aggiornamento](INSTALLAZIONE_PORTALE.md)
 - [Acquisizione macchine esterna](documenti/ACQUISIZIONE_MACCHINE.md)
+- [Script SQL di creazione delle tabelle PRD](documenti/sql/crea_tabelle_PRD.sql)
 
 Il portale gestisce le anagrafiche e visualizza le informazioni delle macchine.
 L'acquisizione appartiene a programmi esterni. Le dashboard usano lo snapshot
