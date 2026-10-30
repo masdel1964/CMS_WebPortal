@@ -1,9 +1,7 @@
 <?php
 
-use App\Jobs\ScanMachines;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\MachineDashboardController;
-use App\Http\Controllers\MachineConfigurationController;
 use App\Http\Controllers\SiteController;
 use App\Models\MenuItem;
 use App\Models\MenuSection;
@@ -108,6 +106,7 @@ Route::get("/dashboard", function () {
 // Richiede una sessione autenticata per le funzioni del portale.
 Route::middleware("auth")->group(function () {
     require __DIR__."/prints.php";
+    require __DIR__."/production.php";
 
     // Mostra il monitoraggio delle macchine.
     Route::get("/dashboard-machines", [MachineDashboardController::class, "index"])
@@ -115,15 +114,6 @@ Route::middleware("auth")->group(function () {
     // Mostra lo stato aggiornato delle macchine.
     Route::get("/dashboard-machines/status", [MachineDashboardController::class, "status"])
         ->name("dashboard-machines.status");
-    // Aggiorna la frequenza di scansione delle macchine.
-    Route::patch("/configurazione-macchine/polling", [MachineConfigurationController::class, "updatePolling"])
-        ->name("machine-configuration.polling");
-    // Espone le operazioni previste per la configurazione delle macchine OPC UA.
-    Route::resource("/configurazione-macchine", MachineConfigurationController::class)
-        ->only(["index", "store", "update", "destroy"])
-        ->parameters(["configurazione-macchine" => "machine"])
-        ->names("machine-configuration");
-
     // Mostra la pagina contestuale verificando le abilitazioni del gruppo.
     Route::get("/aree/voci/{menuItem}", function (MenuItem $menuItem) {
         $menuItem->load("section.groups");
@@ -265,33 +255,10 @@ Route::middleware("auth")->group(function () {
                 ->sortBy("name", SORT_NATURAL | SORT_FLAG_CASE)
                 ->values();
 
-            $npmPackages = collect();
-            $packageLockPath = base_path("package-lock.json");
-
-            if (is_file($packageLockPath)) {
-                $packageLock = json_decode((string) file_get_contents($packageLockPath), true);
-
-                $npmPackages = collect($packageLock["packages"] ?? [])
-                    ->reject(fn (array $package, string $path) => $path === "" || ! isset($package["version"]))
-                    ->map(function (array $package, string $path) {
-                        $name = preg_replace("#^.*node_modules/#", "", $path);
-
-                        return [
-                            "name" => $package["name"] ?? $name,
-                            "version" => $package["version"],
-                            "development" => (bool) ($package["dev"] ?? false),
-                        ];
-                    })
-                    ->unique(fn (array $package) => $package["name"]."@".$package["version"])
-                    ->sortBy([["name", "asc"], ["version", "asc"]])
-                    ->values();
-            }
-
             return view("info-system.index", [
                 "laravelVersion" => app()->version(),
                 "phpVersion" => PHP_VERSION,
                 "composerPackages" => $composerPackages,
-                "npmPackages" => $npmPackages,
             ]);
         })->name("info-system.index");
 
@@ -997,20 +964,6 @@ Route::middleware("auth")->group(function () {
                     "interval_min" => AppSetting::MIN_SESSION_PRUNE_INTERVAL_MINUTES,
                     "interval_max" => AppSetting::MAX_SESSION_PRUNE_INTERVAL_MINUTES,
                 ],
-                (object) [
-                    "name" => "Scansione macchine OPC UA",
-                    "command" => "App\\Jobs\\ScanMachines",
-                    "created_at" => DB::table("app_settings")->where("key", AppSetting::MACHINES_POLLING_INTERVAL_MINUTES_KEY)->value("created_at"),
-                    "last_run_at" => AppSetting::machinesPollingLastRunAt() ?: null,
-                    "description" => "Legge la configurazione macchine e aggiorna lo snapshot della dashboard.",
-                    "route" => "jobs.scheduled.scan-machines",
-                    "frequency_route" => "machine-configuration.polling",
-                    "interval_field" => "polling_minutes",
-                    "interval_value" => AppSetting::machinesPollingIntervalMinutes(),
-                    "interval_label" => "Minuti",
-                    "interval_min" => AppSetting::MIN_MACHINES_POLLING_INTERVAL_MINUTES,
-                    "interval_max" => AppSetting::MAX_MACHINES_POLLING_INTERVAL_MINUTES,
-                ],
             ]);
 
             return view("attivita-pianificate.index", compact("scheduledJobs"));
@@ -1127,20 +1080,6 @@ Route::middleware("auth")->group(function () {
                     "interval_min" => AppSetting::MIN_SESSION_PRUNE_INTERVAL_MINUTES,
                     "interval_max" => AppSetting::MAX_SESSION_PRUNE_INTERVAL_MINUTES,
                 ],
-                (object) [
-                    "name" => "Scansione macchine OPC UA",
-                    "command" => "App\\Jobs\\ScanMachines",
-                    "created_at" => DB::table("app_settings")->where("key", AppSetting::MACHINES_POLLING_INTERVAL_MINUTES_KEY)->value("created_at"),
-                    "last_run_at" => AppSetting::machinesPollingLastRunAt() ?: null,
-                    "description" => "Legge la configurazione macchine e aggiorna lo snapshot della dashboard.",
-                    "route" => "jobs.scheduled.scan-machines",
-                    "frequency_route" => "machine-configuration.polling",
-                    "interval_field" => "polling_minutes",
-                    "interval_value" => AppSetting::machinesPollingIntervalMinutes(),
-                    "interval_label" => "Minuti",
-                    "interval_min" => AppSetting::MIN_MACHINES_POLLING_INTERVAL_MINUTES,
-                    "interval_max" => AppSetting::MAX_MACHINES_POLLING_INTERVAL_MINUTES,
-                ],
             ]);
 
             return view("jobs.index", compact("pendingJobs", "failedJobs", "batches", "scheduledJobs"));
@@ -1172,12 +1111,7 @@ Route::middleware("auth")->group(function () {
             return back()->with("status", "Pulizia sessioni eseguita. Sessioni eliminate: ".$deleted.".");
         })->name("jobs.scheduled.prune-sessions");
 
-        // Gestisce la scansione forzata delle macchine.
-        Route::post("/jobs/schedulati/scansione-macchine", function () {
-            ScanMachines::dispatch(true);
-            SystemLogWriter::log("created", "machine_scan_dispatched", "Scansione macchine OPC UA richiesta manualmente.", null, ["queue" => "default"]);
-            return back()->with("status", "Scansione macchine accodata.");
-        })->name("jobs.scheduled.scan-machines");
+
 
         // Elimina il job in attesa selezionato.
         Route::delete("/jobs/{jobId}", function (int $jobId) {
@@ -1646,7 +1580,8 @@ Route::middleware("auth")->group(function () {
             DB::transaction(function () use ($menuItem, $validated, $request, $oldSectionId) {
                 $menuItem->update([
                     "label" => $validated["label"],
-                    "route_name" => empty($validated["url"]) ? MenuItem::uniqueGeneratedRouteName($validated["label"], $menuItem->id) : null,
+                    // Mantiene il collegamento esistente durante riordino o rinomina della voce.
+                    "route_name" => empty($validated["url"]) ? ($menuItem->route_name ?: MenuItem::uniqueGeneratedRouteName($validated["label"], $menuItem->id)) : null,
                     "url" => ($validated["url"] ?? null) ?: "#",
                     "is_active" => $request->boolean("is_active"),
                 ]);

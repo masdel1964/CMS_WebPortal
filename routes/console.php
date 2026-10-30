@@ -1,6 +1,5 @@
 <?php
 
-use App\Jobs\ScanMachines;
 use App\Models\AppSetting;
 use App\Services\ExpiredGenericSessionPruner;
 use Illuminate\Support\Facades\Artisan;
@@ -29,12 +28,3 @@ Schedule::command('sessions:prune-generic-expired')->everyMinute();
 Schedule::command('queue:work database --queue=prints,default --stop-when-empty --tries=3')
     ->everyMinute()
     ->withoutOverlapping();
-
-// Accoda la scansione quando il polling delle macchine è scaduto.
-Schedule::call(function () {
-    $lastRunAt = AppSetting::machinesPollingLastRunAt();
-    $intervalSeconds = AppSetting::machinesPollingIntervalMinutes() * 60;
-    if ($lastRunAt === 0 || (time() - $lastRunAt) >= $intervalSeconds) {
-        ScanMachines::dispatch();
-    }
-})->name("machines:scan-dispatch")->everyMinute()->withoutOverlapping();

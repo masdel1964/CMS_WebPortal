@@ -114,7 +114,7 @@ class PortalDataResetter
             'dashboard' => ['Dashboard', false, [
                 'dashboard' => 'Panoramica', 'stampe.index' => 'Stampe',
                 'dashboard-machines.index' => 'Dashboard macchine',
-                'machine-configuration.index' => 'Configurazione macchine', 'info.index' => 'Info',
+                'info.index' => 'Info',
             ]],
             'amministrazione' => ['Amministrazione', true, [
                 'configurazione.index' => 'Configurazione', 'aree.index' => 'Aree',
@@ -171,7 +171,7 @@ class PortalDataResetter
         }
     }
 
-    // Ripristina le impostazioni preservando versione e parametri di scansione delle macchine.
+    // Ripristina le impostazioni del portale preservandone la versione.
     private function restoreDefaultSettings(): void
     {
         if (! Schema::hasTable("app_settings")) {
@@ -181,8 +181,6 @@ class PortalDataResetter
         $defaults = [
             AppSetting::LAYOUT_NAVIGATION_KEY => AppSetting::DEFAULT_LAYOUT_NAVIGATION,
             AppSetting::LAYOUT_PALETTE_KEY => AppSetting::DEFAULT_LAYOUT_PALETTE,
-            AppSetting::MACHINES_POLLING_INTERVAL_MINUTES_KEY => (string) AppSetting::machinesPollingIntervalMinutes(),
-            AppSetting::MACHINES_POLLING_LAST_RUN_AT_KEY => (string) AppSetting::machinesPollingLastRunAt(),
             AppSetting::AUTH_MODE_KEY => AppSetting::AUTH_MODE_LOCAL,
             AppSetting::SESSION_TIMEOUT_MINUTES_KEY => (string) AppSetting::DEFAULT_SESSION_TIMEOUT_MINUTES,
             AppSetting::SESSION_MULTIPLE_ALLOWED_KEY => "1",

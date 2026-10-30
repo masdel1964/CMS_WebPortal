@@ -1,89 +1,103 @@
-# Portale aziendale — descrizione sintetica
+# Portale aziendale
 
-Riferimento: struttura del codice presente sul server al 15 ottobre 2026.
+Stato verificato sul codice e sul database al **29 ottobre 2026**.
 
-## Funzioni e tecnologie
+## Funzioni operative
 
-Il portale gestisce utenti, gruppi, abilitazioni, menu, stabilimenti e configurazioni aziendali. Comprende una dashboard con widget e meteo, il monitoraggio delle macchine tramite OPC UA, stampe PDF asincrone, sessioni, log e controllo dei servizi.
+Il portale Laravel gestisce autenticazione locale/LDAP, utenti, gruppi, abilitazioni,
+menu, stabilimenti, anagrafiche Produzione, configurazioni aziendali, stampe PDF,
+sessioni, audit e manutenzione. PHP 8.2+ e PostgreSQL sono le dipendenze applicative
+principali. Le pagine Blade usano CSS e JavaScript pubblici senza compilazione npm/Vite.
 
-L’applicazione usa Laravel 11 con PHP 8.2 o superiore, PostgreSQL e viste Blade. Apache pubblica esclusivamente `/var/www/portale/public`. Le pagine usano i CSS pubblici e JavaScript incorporato; la precedente toolchain Vite non è presente nell’ambiente operativo. Lo scanner è scritto in Python e usa `asyncua`, `opcua` e `cryptography`.
+Apache deve pubblicare soltanto `public/`. `.env`, `runtime/`, `storage/` e gli
+archivi privati non devono essere accessibili dal web o inclusi nel repository.
 
-## Struttura delle cartelle
+## Produzione
 
-La directory `/var/www/portale` è reale e contiene codice e dati locali.
+La descrizione completa di pagine, filtri, autorizzazioni, tabelle, vincoli ed esempi
+SQL si trova in [documenti/PRODUZIONE.md](documenti/PRODUZIONE.md).
 
-| Percorso | Funzione |
+Laravel gestisce le anagrafiche di tutte le macchine. Non gestisce parametri,
+credenziali o esecuzione dei programmi di acquisizione. Non esistono pagine attive
+Link macchine, Configurazione macchine o Simulazione collegamenti.
+
+Le dashboard continuano a leggere lo snapshot JSON già disponibile. Lo storico
+`PRD_work_unit_state` è un archivio separato: contiene 1000 intervalli simulati,
+non è ancora alimentato da un agent e non è ancora la sorgente delle dashboard.
+Non è stata aggiunta una pagina di consultazione dello storico.
+
+## Struttura del codice
+
+| Percorso | Responsabilità |
 |---|---|
-| `app/Http/Controllers` | Gestione di richieste, autenticazione, profilo, stabilimenti e macchine. |
-| `app/Http/Middleware` | Autorizzazione amministrativa, inattività e sessioni simultanee. |
-| `app/Http/Requests` | Validazione di accesso e dati personali. |
-| `app/Models` | Modelli dei dati: utenti, gruppi, menu, sedi, impostazioni, stampe e audit. |
-| `app/Services` | LDAP, PDF, audit, pulizia sessioni e ripristino dei dati. |
-| `app/Jobs` | Generazione PDF e scansioni macchine eseguite in coda. |
-| `routes` | Rotte web, autenticazione, stampe e attività pianificate. |
-| `resources/views` | Pagine Blade, layout e componenti riutilizzabili. |
-| `public` | Punto di ingresso HTTP, CSS, immagini e collegamento ai file pubblici. |
-| `config` e `bootstrap` | Configurazione Laravel, avvio e registrazione dei middleware. |
-| `database` | Migrazioni dello schema e predisposizione dei dati iniziali. |
-| `scripts` | Scanner OPC UA e relativo elenco delle dipendenze Python. |
-| `runtime/opcua` | Configurazione macchine, certificati e stato prodotto dallo scanner. |
-| `runtime/opcua-python` | Dipendenze Python locali dello scanner. |
-| `storage` | File privati e pubblici, PDF, log e dati temporanei di Laravel. |
-| `vendor` | Dipendenze PHP gestite da Composer. |
+| `app/Http/Controllers` | Richieste web, autenticazione, sedi, anagrafiche e dashboard |
+| `app/Models` | Utenti, gruppi, menu, impostazioni, sedi, stampe e log |
+| `app/Services` | LDAP, PDF, audit, pulizia sessioni e ripristino |
+| `app/Jobs` | Generazione delle stampe PDF |
+| `routes/web.php`, `auth.php`, `prints.php`, `production.php` | Pagine e operazioni del portale |
+| `routes/console.php` | Pianificazione pulizia sessioni e lavorazione code |
+| `database/migrations` | Evoluzione dello schema, incluse le migrazioni storiche |
+| `database/seeders` | Catalogo stati e simulazione esplicita dello storico |
+| `resources/views`, `public/css`, `public/js` | Interfaccia e asset effettivamente utilizzati |
+| `scripts` | Installazione e verifiche del codice attuale |
+| `documenti` | Documentazione del modulo Produzione |
+| `runtime/opcua/machine_status_normalized.json` | Snapshot letto dalle dashboard |
 
-`.env` contiene la configurazione locale. `public/storage` punta a `storage/app/public`; le stampe si trovano in `storage/app/private/prints`. Il backup, quando presente, risiede separatamente in `/var/www/portale_backup`.
+## Configurazione
 
-## Configurazioni e variabili condivise
+- `.env` e `config/*.php`: ambiente, database, servizi e percorsi locali.
+- `app_settings`: autenticazione, sessioni, organizzazione, SMTP, dashboard,
+  stampe, layout, versione e database di scambio.
+- `config/machines.php`: soltanto percorso dello snapshot e refresh del browser.
+- `MACHINES_STATUS_FILE` e `MACHINES_REFRESH_SECONDS`: override del percorso e
+  della frequenza di consultazione. Non avviano interrogazioni delle macchine.
 
-Non esiste un unico elenco di variabili globali PHP: i valori condivisi appartengono a quattro livelli.
+Le costanti storiche del polling ancora presenti in `AppSetting` servono solo alle
+vecchie migrazioni; metodi operativi, valori nel database e pianificazione sono rimossi.
 
-| Livello | Accesso | Scopo |
-|---|---|---|
-| Ambiente `.env` | `env()` nei file di configurazione | Parametri locali del server. |
-| Configurazione `config/*.php` | `config('gruppo.chiave')` | Impostazioni disponibili nell’applicazione. |
-| Tabella `app_settings` | Metodi di `AppSetting` | Opzioni modificabili dal portale. |
-| Costanti dei modelli | Ad esempio `User::PRIVILEGE_ADMIN` | Nomi riservati, limiti e valori predefiniti. |
+## Autorizzazioni e menu
 
-Le principali variabili di ambiente sono:
+L'account riservato è `supervisor`. Le funzioni amministrative usano il middleware
+`admin`; le pagine Produzione verificano voce attiva, area attiva e appartenenza
+ad almeno un gruppo abilitato all'area. I collegamenti delle pagine vengono
+conservati quando si rinomina o riordina una voce di menu.
 
-| Gruppo | Variabili principali |
-|---|---|
-| Applicazione | `APP_NAME`, `APP_ENV`, `APP_KEY`, `APP_DEBUG`, `APP_URL`, `APP_TIMEZONE`. |
-| Database principale | `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`. |
-| Persistenza | `SESSION_DRIVER`, `SESSION_LIFETIME`, `CACHE_STORE`, `QUEUE_CONNECTION`, `FILESYSTEM_DISK`. |
-| Email | `MAIL_MAILER`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`. |
-| Dominio aziendale | `AD_HOST`, `AD_PORT`, `AD_SSL`, `AD_DOMAIN`, `AD_BASE_DN`, `AD_TIMEOUT`. |
-| Meteo di riserva | `WEATHER_LOCATION`, `WEATHER_LATITUDE`, `WEATHER_LONGITUDE`. |
-| Scanner | `MACHINES_CONFIG_FILE`, `MACHINES_STATUS_FILE`, `MACHINES_SCANNER_SCRIPT`, `MACHINES_PYTHON_BINARY`, `MACHINES_PYTHON_PATH`, `MACHINES_PUBLIC_KEY_FILE`, `MACHINES_REFRESH_SECONDS`. |
+## Operazioni e manutenzione
 
-`AppSetting` centralizza le famiglie `auth.*`, `session.*`, `jobs.session_prune.*`, `machines.polling.*`, `organization.*`, `mail.smtp.*`, `exchange_database.*`, `dashboard.widgets.*`, `prints.enabled`, `layout.*` e `portal.*`. Alcune impostazioni, come quelle SMTP, integrano o sostituiscono i valori iniziali di configurazione all’avvio.
+Lo scheduler esegue pulizia delle sessioni ed elaborazione delle code `prints,default`.
+Non esiste una scansione macchine Laravel. Il servizio queue già installato può
+continuare a produrre stampe. `/up` verifica l'avvio dell'applicazione, non la
+freschezza dello snapshot o lo stato delle macchine.
 
-I valori predefiniti del codice comprendono: inattività di 15 minuti, controllo della pulizia sessioni ogni minuto, polling macchine di 30 minuti e aggiornamento della dashboard macchine ogni 10 secondi. La frequenza dello scanner e quella del browser sono indipendenti. I valori configurati possono differire dai predefiniti.
+```bash
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan queue:restart
+```
 
-Nelle viste ricorrono `$user` o `$currentUser`, `$menuSections`, `$organizationName` e `$portalLayout`. La dashboard riceve anche `$dashboardWidgets` e `$weather`. Sono variabili del contesto della pagina, non variabili globali disponibili automaticamente ovunque.
+Usare il restart dei worker quando il codice o la configurazione cambiano.
+I log Laravel sono in `storage/logs`. Il ripristino amministrativo conserva
+anagrafiche e storico Produzione; l'opzione che elimina la struttura personalizzata
+può rimuovere anche l'area Produzione dal menu, senza cancellarne le tabelle.
 
-## Dati e autorizzazioni
+## Pulizia e compatibilità
 
-Le tabelle principali sono `users`, `sites`, `user_groups`, `menu_sections`, `menu_items`, `app_settings`, `print_jobs` e `system_logs`. Le tabelle di collegamento associano utenti, gruppi e aree; quelle tecniche gestiscono sessioni, token, cache, code e migrazioni.
+Sono rimossi dal codice operativo il vecchio scanner integrato, il comando di
+importazione iniziale da JSON, i riferimenti al polling e i metadati frontend non
+utilizzati. Le precedenti proposte documentali non descrivono più l'architettura.
+Le cartelle obsolete, gli archivi della precedente pulizia e il backup della
+tabella collegamenti dismessa sono stati eliminati dal portale.
+I file necessari all’acquisizione sono in `/home/master/machine-acquisition/`.
+Lo snapshot
+`runtime/opcua/machine_status_normalized.json` rimane nella posizione originale
+per la visualizzazione. Dal 30 ottobre 2026 lo scanner storico è ripristinato
+come servizio esterno `machine-acquisition.service` dell’utente `master`, con
+periodo nominale di 30 secondi. Script, configurazione e dipendenze operative sono
+in `/home/master/machine-acquisition/`; Laravel non li avvia e non li configura.
+Il servizio aggiorna solo lo snapshot e non alimenta lo storico nel database.
+Istruzioni: `documenti/ACQUISIZIONE_MACCHINE.md`.
 
-L’account riservato si chiama `supervisor`. I livelli utente sono `0` per amministratore e `1` per utente generico; il middleware amministrativo verifica il supervisor o l’appartenenza al gruppo amministrativo. Le aree contestuali verificano i gruppi abilitati. L’autenticazione supporta modalità locale, LDAP e mista.
-
-## Flussi operativi
-
-- **Richieste web:** Apache → `public/index.php` → avvio Laravel → middleware → rotta/controller → vista Blade o risposta JSON.
-- **Macchine:** lo scheduler accoda `ScanMachines`; il job avvia Python, che legge `machines_config.json` e aggiorna atomicamente `machine_status_normalized.json`. La dashboard consulta il risultato.
-- **Stampe:** la richiesta crea un `PrintJob`; `GeneratePrintPdf` produce il documento e ne aggiorna lo stato. Download e visibilità sono controllati per utente.
-- **Audit:** `SystemLogWriter` registra accessi e modifiche dei modelli collegati in `AppServiceProvider`.
-- **Ripristino:** `PortalDataResetter`, riservato al supervisor, elimina dati operativi e ripristina impostazioni. L’opzione aggiuntiva ricrea anche aree, menu, gruppi e abilitazioni. Conserva password del supervisor, versione, stabilimenti e configurazione OPC UA. I file vengono temporaneamente spostati per poterli recuperare se la transazione fallisce.
-
-## Servizi e manutenzione
-
-Il cron `/etc/cron.d/portale-scheduler` esegue `php artisan schedule:run` ogni minuto. Il servizio `portale-queue.service` lavora sulle code `prints,default`; lo scheduler prevede anche un’elaborazione periodica delle stesse code. Apache e `postgresql@16-main.service` forniscono accesso web e database.
-
-Le rotte sono in `routes/web.php`, `routes/auth.php` e `routes/prints.php`; i comandi e le pianificazioni sono in `routes/console.php`. L’endpoint `/up` controlla l’avvio dell’applicazione, senza certificare ogni funzione o collegamento OPC UA.
-
-Dopo modifiche di configurazione o distribuzione del codice, rigenerare le cache necessarie con `php artisan config:cache`, `php artisan route:cache` e `php artisan view:cache`; segnalare ai worker il riavvio con `php artisan queue:restart`. I log applicativi si trovano in `storage/logs`.
-
-La gestione degli aggiornamenti dal portale è stata rimossa. Le migrazioni storiche rimangono per ricostruire lo schema, seguite da quelle che eliminano i componenti dismessi. `package.json` e `package-lock.json` conservano i metadati delle precedenti dipendenze frontend; non è presente una pipeline di compilazione attiva.
-
-Questo documento non contiene password, chiavi o token; `.env`, `runtime` e i file operativi dello storage non devono essere pubblicati nel repository.
+Le migrazioni già applicate sono conservate: quelle che citano componenti rimossi
+rappresentano l'evoluzione storica, non funzionalità ancora attive.

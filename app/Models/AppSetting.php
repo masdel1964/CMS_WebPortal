@@ -21,11 +21,10 @@ class AppSetting extends Model
     public const DEFAULT_SESSION_PRUNE_INTERVAL_MINUTES = 1;
     public const MIN_SESSION_PRUNE_INTERVAL_MINUTES = 1;
     public const MAX_SESSION_PRUNE_INTERVAL_MINUTES = 1440;
+    // Compatibilità delle migrazioni storiche; non sono impostazioni operative.
     public const MACHINES_POLLING_INTERVAL_MINUTES_KEY = "machines.polling.interval_minutes";
     public const MACHINES_POLLING_LAST_RUN_AT_KEY = "machines.polling.last_run_at";
     public const DEFAULT_MACHINES_POLLING_INTERVAL_MINUTES = 30;
-    public const MIN_MACHINES_POLLING_INTERVAL_MINUTES = 1;
-    public const MAX_MACHINES_POLLING_INTERVAL_MINUTES = 1440;
     public const PORTAL_VERSION_KEY = "portal.version";
     public const PORTAL_VERSION_DATE_KEY = "portal.version_date";
     public const DEFAULT_PORTAL_VERSION = "v1.0.0";
@@ -291,19 +290,6 @@ class AppSetting extends Model
     public static function sessionPruneLastRunAt(): int
     {
         return (int) self::getValue(self::SESSION_PRUNE_LAST_RUN_AT_KEY, "0");
-    }
-
-    // Legge la frequenza di scansione delle macchine nei limiti ammessi.
-    public static function machinesPollingIntervalMinutes(): int
-    {
-        $minutes = (int) self::getValue(self::MACHINES_POLLING_INTERVAL_MINUTES_KEY, (string) self::DEFAULT_MACHINES_POLLING_INTERVAL_MINUTES);
-        return max(self::MIN_MACHINES_POLLING_INTERVAL_MINUTES, min(self::MAX_MACHINES_POLLING_INTERVAL_MINUTES, $minutes));
-    }
-
-    // Recupera l’istante dell’ultima scansione macchine.
-    public static function machinesPollingLastRunAt(): int
-    {
-        return (int) self::getValue(self::MACHINES_POLLING_LAST_RUN_AT_KEY, "0");
     }
 
     // Legge la versione del portale salvata nelle impostazioni.

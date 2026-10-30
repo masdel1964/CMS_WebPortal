@@ -1,6 +1,0 @@
-# Client asincrono per leggere i nodi OPC UA.
-asyncua==1.1.6
-# Gestione delle chiavi e cifratura delle credenziali.
-cryptography>=42,<46
-# Client compatibile con le macchine Juaristi.
-opcua==0.98.13

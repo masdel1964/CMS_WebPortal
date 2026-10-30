@@ -27,7 +27,7 @@ __pycache__/
 *.py[cod]
 *.orig
 
-# Dati e dipendenze locali dello scanner OPC UA
+# Dati operativi, snapshot e archivi privati non versionati
 /runtime/
 
 # Dati operativi: sono versionati solo i segnaposto aggiunti esplicitamente.

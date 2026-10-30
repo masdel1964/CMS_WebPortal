@@ -15,6 +15,9 @@ class SystemLogWriter
     private const SENSITIVE_KEYS = [
         "password",
         "remember_token",
+        "credentials",
+        "link_username",
+        "link_password",
     ];
 
     // Registra l’evento con utente e contesto di navigazione, senza bloccare l’operazione principale.

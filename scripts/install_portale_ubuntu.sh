@@ -17,7 +17,6 @@ DB_USER=portale
 ADMIN_PASSWORD_FILE=
 SSH_KEY=
 TLS_EMAIL=
-PUBLIC_KEY_FILE=
 WITH_SQLSERVER=0
 ACCEPT_MS_EULA=0
 ASSUME_YES=0
@@ -40,7 +39,6 @@ Uso: sudo bash install_portale_ubuntu.sh --server-name portale.example.it [opzio
   --db-name NOME             Nome del nuovo database PostgreSQL.
   --db-user NOME             Nome del nuovo utente PostgreSQL.
   --admin-password-file FILE Password supervisor da file privato; altrimenti richiesta a video.
-  --juaristi-public-key FILE  Importa la chiave pubblica reale del server Juaristi.
   --tls-email EMAIL          Abilita HTTPS Let's Encrypt e accetta i relativi termini.
   --with-sqlserver           Installa anche ODBC e driver PHP SQL Server.
   --accept-ms-eula           Accetta la licenza Microsoft richiesta dai driver opzionali.
@@ -64,13 +62,13 @@ parse_args() {
             --check) CHECK_ONLY=1; shift ;;
             --with-sqlserver) WITH_SQLSERVER=1; shift ;;
             --accept-ms-eula) ACCEPT_MS_EULA=1; shift ;;
-            --server-name|--release|--repository|--install-dir|--deploy-user|--ssh-key|--app-name|--db-name|--db-user|--admin-password-file|--tls-email|--juaristi-public-key)
+            --server-name|--release|--repository|--install-dir|--deploy-user|--ssh-key|--app-name|--db-name|--db-user|--admin-password-file|--tls-email)
                 (($# >= 2)) && [[ -n $2 && $2 != --* ]] || die "Valore mancante per $1"
                 case $1 in
                     --server-name) SERVER_NAME=$2;; --release) RELEASE=$2;; --repository) REPOSITORY=$2;;
                     --install-dir) INSTALL_DIR=$2;; --deploy-user) DEPLOY_USER=$2;; --ssh-key) SSH_KEY=$2;;
                     --app-name) APP_NAME=$2;; --db-name) DB_NAME=$2;; --db-user) DB_USER=$2;;
-                    --admin-password-file) ADMIN_PASSWORD_FILE=$2;; --juaristi-public-key) PUBLIC_KEY_FILE=$2;; --tls-email) TLS_EMAIL=$2;;
+                    --admin-password-file) ADMIN_PASSWORD_FILE=$2;; --tls-email) TLS_EMAIL=$2;;
                 esac
                 shift 2 ;;
             *) die "Opzione sconosciuta: $1" ;;
@@ -99,13 +97,6 @@ preflight() {
         [[ -f $ADMIN_PASSWORD_FILE && -r $ADMIN_PASSWORD_FILE ]] || die 'File password non leggibile.'
         [[ $(stat -c %a "$ADMIN_PASSWORD_FILE") =~ ^[46]00$ ]] || die 'Impostare 600 sul file password.'
     fi
-    if [[ -n $PUBLIC_KEY_FILE ]]; then [[ -f $PUBLIC_KEY_FILE && -r $PUBLIC_KEY_FILE ]] || die "Chiave pubblica Juaristi non leggibile."; fi
-    (( ASSUME_YES == 0 )) || [[ -n $ADMIN_PASSWORD_FILE ]] || die '--yes richiede --admin-password-file.'
-    (( WITH_SQLSERVER == 0 || ACCEPT_MS_EULA == 1 )) || die 'I driver SQL Server richiedono --accept-ms-eula.'
-    if [[ -n $TLS_EMAIL ]]; then
-        [[ $TLS_EMAIL =~ ^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$ ]] || die 'Email TLS non valida.'
-        [[ ! $SERVER_NAME =~ ^[0-9.]+$ && $SERVER_NAME == *.* ]] || die 'HTTPS automatico richiede un dominio pubblico.'
-    fi
     for p in /etc/apache2/sites-available/portale.conf /etc/cron.d/portale-scheduler /etc/systemd/system/portale-queue.service; do
         [[ ! -e $p && ! -L $p ]] || die "Configurazione già presente: $p"
     done
@@ -124,13 +115,13 @@ cleanup() {
 
 # Usa i pacchetti ufficiali Ubuntu; il frontend attuale non richiede Node.js.
 install_packages() {
-    log 'Installazione Apache, PHP 8.3, PostgreSQL, Composer e Python.'
+    log 'Installazione Apache, PHP 8.3, PostgreSQL, Composer e strumenti di installazione.'
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
     apt-get install -y apache2 libapache2-mod-php8.3 php8.3-cli php8.3-common php8.3-pgsql \
         php8.3-mysql php8.3-sqlite3 php8.3-ldap php8.3-mbstring php8.3-xml php8.3-curl \
         php8.3-zip php8.3-bcmath php8.3-intl php8.3-gd postgresql postgresql-client \
-        composer git openssh-client curl ca-certificates openssl unzip cron python3 python3-venv python3-dev build-essential libffi-dev libssl-dev
+        composer git openssh-client curl ca-certificates openssl unzip cron python3
     if [[ -n $TLS_EMAIL ]]; then apt-get install -y certbot python3-certbot-apache; fi
     if (( WITH_SQLSERVER )); then
         curl --fail --silent --show-error --location --proto '=https' \
@@ -229,9 +220,8 @@ install_application() {
     as_deploy env GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$GIT_SSH_COMMAND" \
         git clone --depth 1 --branch "$RELEASE" --single-branch "$REPOSITORY" "$INSTALL_DIR"
     as_deploy git -C "$INSTALL_DIR" config core.sshCommand "$GIT_SSH_COMMAND"
-    [[ -f $INSTALL_DIR/artisan && -f $INSTALL_DIR/composer.lock && -f $INSTALL_DIR/scripts/opcua-requirements.txt ]] || die 'Release del portale incompleta.'
+    [[ -f $INSTALL_DIR/artisan && -f $INSTALL_DIR/composer.lock ]] || die 'Release del portale incompleta.'
     install -d -m 2770 -o "$DEPLOY_USER" -g www-data "$INSTALL_DIR/runtime" "$INSTALL_DIR/runtime/opcua" \
-        "$INSTALL_DIR/runtime/opcua/certs" "$INSTALL_DIR/runtime/opcua-python" \
         "$INSTALL_DIR/storage/app/private/prints" "$INSTALL_DIR/storage/app/public" \
         "$INSTALL_DIR/storage/framework/cache/data" "$INSTALL_DIR/storage/framework/sessions" \
         "$INSTALL_DIR/storage/framework/views" "$INSTALL_DIR/storage/logs" "$INSTALL_DIR/bootstrap/cache"
@@ -239,26 +229,18 @@ install_application() {
 import json,sys
 from pathlib import Path
 s=json.load(open(sys.argv[1]));root=Path(s['target'])
-values={'APP_NAME':s['app_name'],'APP_ENV':'production','APP_KEY':'','APP_DEBUG':'false','APP_URL':('https' if s['tls'] else 'http')+'://'+s['host'],'APP_TIMEZONE':'Europe/Rome','APP_LOCALE':'it','APP_FALLBACK_LOCALE':'en','APP_MAINTENANCE_DRIVER':'file','DB_CONNECTION':'pgsql','DB_HOST':'127.0.0.1','DB_PORT':'5432','DB_DATABASE':s['db_name'],'DB_USERNAME':s['db_user'],'DB_PASSWORD':s['db_password'],'SESSION_DRIVER':'database','SESSION_LIFETIME':'120','SESSION_ENCRYPT':'false','SESSION_SECURE_COOKIE':'true' if s['tls'] else 'false','QUEUE_CONNECTION':'database','DB_QUEUE_RETRY_AFTER':'180','CACHE_STORE':'database','FILESYSTEM_DISK':'local','LOG_CHANNEL':'daily','LOG_LEVEL':'warning','MAIL_MAILER':'log','MAIL_HOST':'127.0.0.1','MAIL_PORT':'2525','MAIL_FROM_ADDRESS':'noreply@'+s['host'],'AD_HOST':'ldap.example.local','AD_PORT':'389','AD_SSL':'false','AD_DOMAIN':'example.local','AD_BASE_DN':'DC=example,DC=local','AD_TIMEOUT':'5','MACHINES_PYTHON_BINARY':'/usr/bin/python3','MACHINES_PYTHON_PATH':str(root/'runtime/opcua-python')}
+values={'APP_NAME':s['app_name'],'APP_ENV':'production','APP_KEY':'','APP_DEBUG':'false','APP_URL':('https' if s['tls'] else 'http')+'://'+s['host'],'APP_TIMEZONE':'Europe/Rome','APP_LOCALE':'it','APP_FALLBACK_LOCALE':'en','APP_MAINTENANCE_DRIVER':'file','DB_CONNECTION':'pgsql','DB_HOST':'127.0.0.1','DB_PORT':'5432','DB_DATABASE':s['db_name'],'DB_USERNAME':s['db_user'],'DB_PASSWORD':s['db_password'],'SESSION_DRIVER':'database','SESSION_LIFETIME':'120','SESSION_ENCRYPT':'false','SESSION_SECURE_COOKIE':'true' if s['tls'] else 'false','QUEUE_CONNECTION':'database','DB_QUEUE_RETRY_AFTER':'180','CACHE_STORE':'database','FILESYSTEM_DISK':'local','LOG_CHANNEL':'daily','LOG_LEVEL':'warning','MAIL_MAILER':'log','MAIL_HOST':'127.0.0.1','MAIL_PORT':'2525','MAIL_FROM_ADDRESS':'noreply@'+s['host'],'AD_HOST':'ldap.example.local','AD_PORT':'389','AD_SSL':'false','AD_DOMAIN':'example.local','AD_BASE_DN':'DC=example,DC=local','AD_TIMEOUT':'5'}
 def quote(v):return '"'+v.replace('\\','\\\\').replace('"','\\"').replace('$','\\$')+'"'
 (root/'.env').write_text(''.join(k+'='+quote(v)+'\n' for k,v in values.items()))
 (root/'.env').chmod(0o640)
-(root/'runtime/opcua/machines_config.json').write_text('{"machines": []}\n')
 (root/'runtime/opcua/machine_status_normalized.json').write_text('{"machines": [], "generated_at": null}\n')
 PYENV
-    if [[ -n $PUBLIC_KEY_FILE ]]; then
-        openssl pkey -pubin -in "$PUBLIC_KEY_FILE" -noout >/dev/null
-        install -m 0640 -o "$DEPLOY_USER" -g www-data "$PUBLIC_KEY_FILE" "$INSTALL_DIR/runtime/opcua/certs/juaristi_server_pubkey.pem"
-    fi
     chown "$DEPLOY_USER":www-data "$INSTALL_DIR/.env" "$INSTALL_DIR/runtime/opcua/"*.json
     (cd "$INSTALL_DIR" && as_deploy composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-interaction)
     (cd "$INSTALL_DIR" && as_deploy composer check-platform-reqs --no-dev)
-    # Il venv serve soltanto per installare dipendenze locali senza alterare Python di sistema.
-    as_deploy python3 -m venv "$WORK/pip-venv"
-    as_deploy "$WORK/pip-venv/bin/python" -m pip install --disable-pip-version-check \
-        --target "$INSTALL_DIR/runtime/opcua-python" -r "$INSTALL_DIR/scripts/opcua-requirements.txt"
     artisan key:generate --force
     artisan migrate --force
+    artisan db:seed --class=ProductionStateSeeder --force
     artisan package:discover
     cat > "$WORK/initialize.php" <<'PHPINIT'
 <?php
@@ -270,7 +252,7 @@ if($updated!==1)throw new RuntimeException('Account supervisor iniziale non trov
 App\Models\AppSetting::setValue(App\Models\AppSetting::ORGANIZATION_NAME_KEY,$secrets['app_name']);
 $id=Illuminate\Support\Facades\DB::table('menu_sections')->where('key','dashboard')->value('id');
 if(!$id)throw new RuntimeException('Area dashboard iniziale non trovata');
-foreach(['dashboard-machines.index'=>['Dashboard macchine',30],'machine-configuration.index'=>['Configurazione macchine',40]] as $route=>[$label,$order]){
+foreach(['dashboard-machines.index'=>['Dashboard macchine',30]] as $route=>[$label,$order]){
  Illuminate\Support\Facades\DB::table('menu_items')->updateOrInsert(['menu_section_id'=>$id,'route_name'=>$route],['label'=>$label,'url'=>'#','sort_order'=>$order,'is_active'=>true,'created_at'=>now(),'updated_at'=>now()]);
 }
 App\Models\UserGroup::syncSystemGroups();
@@ -284,7 +266,7 @@ PHPINIT
     artisan view:cache
 }
 
-# Il web server può scrivere soltanto in storage, cache e configurazione runtime necessaria.
+# Il web server usa storage e cache; lo snapshot viene pubblicato dal servizio esterno.
 set_permissions() {
     chown -R "$DEPLOY_USER":www-data "$INSTALL_DIR"
     find "$INSTALL_DIR" -type d -exec chmod 2755 {} +
@@ -297,7 +279,6 @@ set_permissions() {
     find "$INSTALL_DIR/storage" "$INSTALL_DIR/bootstrap/cache" -type f -exec chmod 0660 {} +
     chmod 2750 "$INSTALL_DIR/runtime"
     chmod 2770 "$INSTALL_DIR/runtime/opcua"
-    chmod 2750 "$INSTALL_DIR/runtime/opcua/certs"
     chmod 0660 "$INSTALL_DIR/runtime/opcua/"*.json
 }
 
@@ -361,7 +342,6 @@ SERVICE
 
 verify_installation() {
     log 'Verifica finale dell’installazione.'
-    as_deploy env PYTHONPATH="$INSTALL_DIR/runtime/opcua-python" python3 -B "$INSTALL_DIR/scripts/opcua_scanner_service.py" --help >/dev/null
     for extension in pdo_pgsql pdo_mysql pdo_sqlite ldap mbstring curl dom fileinfo; do
         php -r 'exit(extension_loaded($argv[1]) ? 0 : 1);' "$extension" || die "Estensione PHP assente: $extension"
     done
@@ -380,7 +360,6 @@ verify_installation() {
     printf 'Directory: %s — Release: %s\n' "$INSTALL_DIR" "$RELEASE"
     printf 'Accesso: supervisor, con la password scelta durante l’installazione.\n'
     printf 'Configurare stabilimenti, macchine, LDAP e SMTP secondo necessità.\n'
-    printf 'Per Juaristi caricare la chiave pubblica reale in runtime/opcua/certs/juaristi_server_pubkey.pem.\n'
 }
 
 main() {

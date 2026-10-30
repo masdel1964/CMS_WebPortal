@@ -97,7 +97,6 @@
                     "items" => array_filter([
                         ["label" => "Panoramica", "href" => route("dashboard"), "active" => request()->routeIs("dashboard")],
                         \App\Models\AppSetting::printsEnabled() ? ["label" => "Stampe", "href" => route("stampe.index"), "active" => request()->routeIs("stampe.*")] : null,
-                        ["label" => "Configurazione macchine", "href" => route("machine-configuration.index"), "active" => request()->routeIs("machine-configuration.*")],
                     ]),
                 ],
             ];

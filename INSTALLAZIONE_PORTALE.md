@@ -1,81 +1,110 @@
-# Installazione su un nuovo server
+# Installazione e aggiornamento del portale
 
-Lo script `scripts/install_portale_ubuntu.sh` prepara **Ubuntu Server 24.04 LTS, amd64 o arm64, con systemd**. Deve essere copiato su un server nuovo ed eseguito con `sudo`. Non è un programma di aggiornamento: rifiuta directory e configurazioni del portale già esistenti.
+Aggiornato al 29 ottobre 2026. Il portale configura anagrafiche e visualizza dati;
+l'acquisizione delle macchine è esterna. Vedere [documentazione Produzione](documenti/PRODUZIONE.md).
 
-## Esecuzione
+## Nuovo server
 
-Copiare lo script sul nuovo server, per esempio con `scp`, quindi eseguire:
+`scripts/install_portale_ubuntu.sh` prepara Ubuntu Server 24.04 LTS, amd64/arm64,
+con systemd. È un installatore per server nuovo, non un programma di aggiornamento:
+rifiuta directory e configurazioni applicative già esistenti.
 
 ```bash
+bash scripts/install_portale_ubuntu.sh --help
 sudo bash /tmp/install_portale_ubuntu.sh --server-name portale.example.it
 ```
 
-Sostituire il nome di esempio con il DNS o IPv4 reale. Per una verifica preliminare senza modifiche:
+Usare il codice di una release che contenga lo schema Produzione aggiornato,
+indicandolo con `--release TAG_O_BRANCH`; il valore predefinito storico `v1.0.0`
+non include necessariamente le modifiche successive. Non usare l'installer sul
+server attuale. La modalità `--check` esegue i controlli preliminari senza installare.
 
-```bash
-bash /tmp/install_portale_ubuntu.sh --server-name portale.example.it --check
-```
+## Componenti installati
 
-Tutte le opzioni sono disponibili con `--help`. La destinazione predefinita è `/var/www/portale`, il repository è `masdel1964/CMS_WebPortal` e la release è `v1.0.0`. `--release` permette di scegliere un altro tag o branch. Lo script non deve essere collocato nella directory applicativa di destinazione prima dell’avvio, perché tale directory deve essere assente.
+- Apache e PHP 8.3 con le estensioni necessarie a Laravel, LDAP e database.
+- PostgreSQL 16, database e account proprietario dedicato.
+- Composer e dipendenze da `composer.lock`.
+- Python 3 soltanto come utilità interna dell'installatore; nessuna libreria OPC UA.
+- `.env` privato, chiave Laravel, migrazioni, catalogo `PRD_state` e cache.
+- Storage, snapshot iniziale vuoto, virtual host su `public/`, scheduler e worker stampe.
 
-## Accesso al repository privato
+Non vengono installati npm/Vite, driver di acquisizione o servizi scanner.
+Le 1000 righe simulate dello storico non vengono create automaticamente su nuove installazioni.
+PostgreSQL deve disporre dell'estensione `btree_gist` e il ruolo di migrazione deve
+poterla installare: lo storico usa un vincolo di esclusione contro le sovrapposizioni.
 
-L’utente che invoca `sudo` diventa normalmente il proprietario del codice; con avvio diretto da root viene usato l’utente dedicato `portale`. È possibile scegliere `--deploy-user`.
+L'installer crea il database con il ruolo applicativo come proprietario.
+Le migrazioni predispongono l'area Produzione e, per una nuova area, l'accesso del
+gruppo supervisor; ulteriori gruppi si abilitano dall'amministrazione.
 
-Per SSH lo script usa `~/.ssh/CMS_WebPortal`, oppure la chiave indicata con `--ssh-key`. Se assente, genera una chiave dedicata, ne mostra soltanto la parte pubblica e attende che venga aggiunta in **GitHub → CMS_WebPortal → Settings → Deploy keys**. È sufficiente l’accesso in lettura. La chiave host GitHub viene verificata usando la chiave Ed25519 ufficiale; il comando SSH viene salvato nella configurazione Git locale per gli accessi successivi.
+## Accesso e opzioni
 
-Il nuovo server richiede una propria chiave autorizzata: non riceve automaticamente le credenziali del server attuale. In modalità `--yes`, una chiave appena generata deve essere autorizzata prima di ripetere l’avvio; in questa fase il database e la directory applicativa non sono ancora stati creati.
+Il repository privato richiede una deploy key GitHub in lettura. Lo script usa
+normalmente la chiave `~/.ssh/CMS_WebPortal` del deploy user; le opzioni
+`--ssh-key` e `--deploy-user` permettono di cambiarle. Non inserire token negli URL.
 
-## Cosa viene installato
-
-- Apache, PHP 8.3 e le estensioni per Laravel, LDAP, PostgreSQL, MySQL e SQLite.
-- PostgreSQL 16, un nuovo database e un ruolo dedicato, senza modificare ruoli o database omonimi già presenti.
-- Composer e le dipendenze bloccate in `composer.lock`, senza pacchetti di sviluppo.
-- Python e le dipendenze OPC UA in `runtime/opcua-python`, usando un ambiente temporaneo per l’installazione.
-- Codice della release, `.env` di produzione, chiave Laravel, migrazioni e cache applicative.
-- Un elenco macchine vuoto e uno snapshot iniziale valido. Non vengono importati dati o credenziali di produzione.
-- Collegamento `public/storage`, permessi delle directory e virtual host limitato a `public`.
-- Cron ogni minuto e worker systemd `portale-queue.service`, dipendente dal cluster PostgreSQL effettivo.
-
-Node.js e Vite non vengono installati: la release utilizza CSS pubblici e JavaScript incorporato nelle viste. Il setup imposta il nome dell’organizzazione, rende disponibili le voci delle macchine e sostituisce la password iniziale del supervisor con quella scelta durante l’installazione.
-
-## Password e modalità non interattiva
-
-La password del database è casuale ed è memorizzata nel `.env` privato. La password supervisor viene richiesta due volte, non è mostrata e deve contenere almeno 12 caratteri. In alternativa usare un file con permessi `600`:
+La password supervisor è richiesta due volte oppure letta da un file privato:
 
 ```bash
 chmod 600 /percorso/privato/password-supervisor
 sudo bash /tmp/install_portale_ubuntu.sh \
   --server-name portale.example.it \
-  --deploy-user amministratore \
-  --ssh-key /home/amministratore/.ssh/CMS_WebPortal \
+  --release TAG_O_BRANCH \
   --admin-password-file /percorso/privato/password-supervisor \
   --yes
 ```
 
-Preparare il contenuto del file in modo riservato. Lo script elimina i propri file temporanei con le credenziali; il file password fornito dall’amministratore resta a sua disposizione e va gestito separatamente.
+La password database è generata e scritta nel `.env`. Il file password fornito
+all'installatore non viene eliminato automaticamente.
 
-## Opzioni aggiuntive
+- `--tls-email EMAIL`: configura HTTPS con Let's Encrypt; richiede DNS e porte adeguati.
+- `--with-sqlserver --accept-ms-eula`: aggiunge driver PHP/ODBC SQL Server per il
+  database di scambio; il database principale resta PostgreSQL.
+- LDAP e SMTP si configurano separatamente.
 
-**HTTPS:** aggiungere `--tls-email amministratore@example.it`. Occorrono un dominio pubblico già diretto al server e le porte 80/443 raggiungibili. Lo script installa Certbot, richiede il certificato e configura il reindirizzamento HTTPS. L’opzione accetta i termini di Let's Encrypt. Senza questa opzione viene configurato HTTP.
+L'opzione di importazione della chiave Juaristi è rimossa: certificati e credenziali
+macchina appartengono all'ambiente di acquisizione esterno.
 
-**SQL Server come database di scambio:** aggiungere `--with-sqlserver --accept-ms-eula`. Vengono installati Microsoft ODBC 18 e le estensioni PHP `sqlsrv` e `pdo_sqlsrv`. Il database principale del portale resta PostgreSQL; non viene installato un server Microsoft SQL Server.
+## Pubblicazione delle letture
 
-**Macchine Juaristi:** aggiungere `--juaristi-public-key /percorso/chiave-pubblica.pem` per importare la chiave reale del server OPC UA. È una chiave pubblica della macchina, distinta dalla deploy key GitHub. Non è possibile ricavarla dal codice del portale.
+Il portale consulta `MACHINES_STATUS_FILE`, predefinito a
+`runtime/opcua/machine_status_normalized.json`. Un servizio esterno deve pubblicare
+lo snapshot nel formato descritto nella documentazione Produzione, sostituendolo
+atomicamente. `MACHINES_REFRESH_SECONDS` controlla soltanto il browser.
+Il nuovo agent che alimenterà lo storico SQL è ancora da realizzare.
 
-## Completamento e controlli
+## Aggiornamento di un'installazione esistente
 
-Accedere come `supervisor` con la password scelta. Configurare stabilimenti e macchine dall’interfaccia; impostare LDAP nel `.env` e SMTP nelle impostazioni del portale quando necessari. Il meteo richiede accesso alla rete esterna. Predisporre DNS, firewall, sincronizzazione oraria e backup secondo l’infrastruttura: lo script non modifica il firewall e non crea copie dei dati del vecchio server.
+Preparare il backup di database, `.env`, storage e snapshot; distribuire il codice
+con i normali strumenti dell'infrastruttura, quindi applicare migrazioni e cache:
 
-L’installer controlla estensioni PHP, dipendenze scanner, migrazioni, pianificazioni, servizi e risposta HTTP 200 di `/up`. Lo scanner viene verificato con `--help`, senza collegarsi alle macchine. I collegamenti reali a LDAP, SMTP, SQL Server e OPC UA richiedono una verifica dopo aver inserito i relativi parametri.
+```bash
+php artisan migrate --force
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan queue:restart
+```
 
-In caso di errore il processo si ferma e rimuove i file temporanei, conservando quanto eventualmente già creato. Non cancella automaticamente database o codice per tentare nuovamente l’installazione: controllare l’errore prima di ripartire.
+Non cambiare `APP_KEY`: viene utilizzata dai servizi applicativi di cifratura.
+Le migrazioni storiche vanno distribuite insieme a quelle nuove.
 
-L’installer è stato controllato sintatticamente e con verifiche isolate dei componenti generati; non è stato eseguito integralmente su una VM pulita durante la sua preparazione.
+## Verifiche
 
-## Riferimenti tecnici
+```bash
+php artisan migrate:status
+php artisan route:list --path=produzione
+php artisan schedule:list
+php scripts/test_menu_item_updates.php
+php scripts/test_machine_state_history.php
+```
 
-- [Requisiti di distribuzione Laravel 11](https://laravel.com/docs/11.x/deployment).
-- [Chiavi host SSH ufficiali GitHub](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
-- [Installazione Microsoft ODBC per Linux](https://learn.microsoft.com/en-us/sql/connect/odbc/linux-mac/installing-the-microsoft-odbc-driver-for-sql-server).
-- [Installazione dei driver PHP Microsoft SQL Server](https://learn.microsoft.com/en-us/sql/connect/php/installation-tutorial-linux-mac).
+Il test dello storico è riferito al dataset dimostrativo di questa installazione;
+non eseguirlo su un archivio che non contiene tale dataset senza adattarlo.
+I test scrivono soltanto dati temporanei in transazioni annullate.
+
+L'intera sequenza delle migrazioni è stata verificata su un'istanza PostgreSQL
+16 temporanea vuota, con creazione delle anagrafiche e dei 7 stati, senza storico
+simulato automatico. L'installatore è controllato sintatticamente e nei suoi
+blocchi generati. Non è
+stato eseguito integralmente su una VM pulita durante questa revisione.

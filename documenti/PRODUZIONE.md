@@ -1,0 +1,373 @@
+# Modulo Produzione — portale e base dati
+
+**Stato verificato: 30 ottobre 2026.** Questo documento descrive le funzionalità
+presenti, distinguendole dalle integrazioni ancora da realizzare.
+
+## 1. Responsabilità e confini
+
+Il portale Laravel gestisce stabilimenti e anagrafiche produttive, autorizzazioni e
+visualizzazione. Parametri di connessione, credenziali e acquisizione appartengono
+ai programmi esterni. Nel database non esiste `PRD_work_unit_link`.
+
+```mermaid
+flowchart LR
+    C["JSON e credenziali esterni"] --> A["Agent / driver esterni"]
+    M["Macchine"] --> A
+    A -. "Integrazione futura" .-> H[("PRD_work_unit_state")]
+    A --> J["Snapshot JSON disponibile"] --> D["Dashboard attuali Laravel"]
+    P["Pagine anagrafiche Laravel"] --> R[("Anagrafiche PRD_ e sites")]
+```
+
+Dal 30 ottobre 2026 lo scanner Python storico è attivo come servizio esterno
+`machine-acquisition.service` dell’utente `master`, ogni 30 secondi nominali.
+Risiede in `/home/master/machine-acquisition/` e aggiorna lo snapshot JSON.
+L’agent per lo storico non è ancora implementato. Laravel non esegue acquisizioni
+e non alimenta automaticamente lo storico. Le dashboard attuali leggono ancora lo
+snapshot JSON; non usano i 1000 record simulati come stato corrente.
+
+Articoli, OdP, fasi e quantità prodotte/scartate non fanno parte dello schema
+attuale. Lo stato macchina è tenuto concettualmente distinto dal lavoro prodotto.
+
+## 2. Pagine operative
+
+| Voce | Percorso | Funzione e filtri |
+|---|---|---|
+| Reparti | `/produzione/reparti` | Gestione `PRD_area`; filtro stabilimento |
+| Centri di lavoro | `/produzione/centri-di-lavoro` | Gestione CdL; filtri stabilimento/reparto |
+| Macchine | `/produzione/macchine` | Gestione macchine; filtri stabilimento/reparto/collegamento |
+| Stati macchina | `/produzione/stati` | Catalogo stati, colori e abilitazione |
+| Dashboard macchine | `/dashboard-machines` | Visualizzazione autenticata dello snapshot |
+| Stato macchine pubblico | `/stato-macchine` | Vista pubblica con soli dati sintetici |
+
+Le anagrafiche consentono inserimento, modifica, disabilitazione e cancellazione
+quando i vincoli referenziali lo permettono. Gli elenchi sono paginati. I filtri
+restano nella paginazione; i reparti selezionabili si adattano allo stabilimento.
+I moduli richiedono autenticazione e token CSRF.
+
+Le quattro pagine anagrafiche controllano voce e area attive e appartenenza a un
+gruppo abilitato alla relativa area. Dashboard autenticata e dashboard pubblica
+seguono invece le rispettive rotte. Non sono presenti le pagine di configurazione
+connessioni, Link macchine o simulazione. Non esiste ancora una pagina dello storico.
+
+Il riordino e la rinomina delle voci conservano la rotta esistente. La gestione
+menu non deve rigenerare i nomi delle rotte operative.
+
+## 3. Gerarchia delle anagrafiche
+
+```mermaid
+erDiagram
+    sites ||--o{ PRD_area : contiene
+    PRD_area ||--o{ PRD_work_center : contiene
+    PRD_area ||--o{ PRD_work_unit : contiene
+    PRD_work_center o|--o{ PRD_work_unit : raggruppa
+    PRD_work_unit ||--o{ PRD_work_unit_state : storico
+    PRD_state ||--o{ PRD_work_unit_state : classifica
+    PRD_area ||--o{ PRD_work_unit_state : reparto_storico
+```
+
+Ogni macchina appartiene obbligatoriamente a un reparto. Il CdL è facoltativo;
+se indicato, deve appartenere allo stesso reparto. Lo stabilimento si ricava dal
+reparto. `sites` è l'anagrafica generale degli stabilimenti già presente nel portale.
+
+`id` è la chiave tecnica; `code` il codice aziendale; `name` la denominazione;
+`description` contiene eventuali dettagli. Gli identificativi referenziati non si
+eliminano liberamente: le chiavi esterne usano la protezione dalla cancellazione.
+
+## 4. Dizionario delle tabelle
+
+Le colonne seguenti sono rilevate dallo schema PostgreSQL attuale. I nomi con
+prefisso maiuscolo sono case-sensitive: in SQL usare le virgolette doppie.
+
+### PRD_area — Reparti
+
+| Campo | Tipo PostgreSQL | Obbligatorio | Significato |
+|---|---|---|---|
+| `id` | bigint | Sì | Chiave primaria |
+| `site_id` | bigint | Sì | Stabilimento di appartenenza |
+| `code` | character varying(50) | Sì | Codice aziendale |
+| `name` | character varying(150) | Sì | Denominazione |
+| `description` | text | No | Dettagli facoltativi |
+| `is_active` | boolean | Sì | Abilitazione anagrafica; non è lo stato operativo |
+| `created_at` | timestamp(0) with time zone | No | Creazione del record |
+| `updated_at` | timestamp(0) with time zone | No | Ultima modifica |
+
+Vincoli:
+
+- `PRIMARY KEY (id)`
+- `UNIQUE (site_id, code)`
+- `FOREIGN KEY (site_id) REFERENCES sites(id) ON DELETE RESTRICT`
+
+### PRD_work_center — Centri di lavoro
+
+| Campo | Tipo PostgreSQL | Obbligatorio | Significato |
+|---|---|---|---|
+| `id` | bigint | Sì | Chiave primaria |
+| `area_id` | bigint | Sì | Reparto; nello storico conserva la collocazione dell’intervallo |
+| `code` | character varying(50) | Sì | Codice aziendale |
+| `name` | character varying(150) | Sì | Denominazione |
+| `description` | text | No | Dettagli facoltativi |
+| `is_active` | boolean | Sì | Abilitazione anagrafica; non è lo stato operativo |
+| `created_at` | timestamp(0) with time zone | No | Creazione del record |
+| `updated_at` | timestamp(0) with time zone | No | Ultima modifica |
+
+Vincoli:
+
+- `PRIMARY KEY (id)`
+- `UNIQUE (area_id, code)`
+- `FOREIGN KEY (area_id) REFERENCES "PRD_area"(id) ON DELETE RESTRICT`
+- `UNIQUE (id, area_id)`
+
+### PRD_work_unit — Macchine
+
+| Campo | Tipo PostgreSQL | Obbligatorio | Significato |
+|---|---|---|---|
+| `id` | bigint | Sì | Chiave primaria |
+| `area_id` | bigint | Sì | Reparto; nello storico conserva la collocazione dell’intervallo |
+| `work_center_id` | bigint | No | CdL facoltativo, coerente col reparto |
+| `code` | character varying(50) | Sì | Codice aziendale |
+| `name` | character varying(150) | Sì | Denominazione |
+| `description` | text | No | Dettagli facoltativi |
+| `manufacturer` | character varying(150) | No | Costruttore |
+| `model` | character varying(150) | No | Modello |
+| `serial_number` | character varying(100) | No | Matricola |
+| `commissioned_on` | date | No | Entrata in servizio |
+| `decommissioned_on` | date | No | Dismissione |
+| `is_active` | boolean | Sì | Abilitazione anagrafica; non è lo stato operativo |
+| `created_at` | timestamp(0) with time zone | No | Creazione del record |
+| `updated_at` | timestamp(0) with time zone | No | Ultima modifica |
+| `is_connected` | boolean | Sì | Macchina interconnessa: indicazione anagrafica, non stato online e non comando di avvio |
+
+Vincoli:
+
+- `PRIMARY KEY (id)`
+- `FOREIGN KEY (area_id) REFERENCES "PRD_area"(id) ON DELETE RESTRICT`
+- `FOREIGN KEY (work_center_id, area_id) REFERENCES "PRD_work_center"(id, area_id) ON DELETE RESTRICT`
+- `UNIQUE (code)`
+- `CHECK ((decommissioned_on >= commissioned_on))`
+
+### PRD_state — Catalogo degli stati
+
+| Campo | Tipo PostgreSQL | Obbligatorio | Significato |
+|---|---|---|---|
+| `id` | bigint | Sì | Chiave primaria |
+| `code` | character varying(50) | Sì | Codice aziendale |
+| `name` | character varying(100) | Sì | Denominazione |
+| `description` | text | No | Dettagli facoltativi |
+| `color` | character varying(7) | No | Colore esadecimale facoltativo #RRGGBB |
+| `is_active` | boolean | Sì | Abilitazione anagrafica; non è lo stato operativo |
+| `created_at` | timestamp(0) with time zone | No | Creazione del record |
+| `updated_at` | timestamp(0) with time zone | No | Ultima modifica |
+
+Vincoli:
+
+- `PRIMARY KEY (id)`
+- `UNIQUE (code)`
+- `CHECK (((color IS NULL) OR ((color)::text ~ '^#[0-9A-Fa-f]{6}$'::text)))`
+
+### PRD_work_unit_state — Storico degli stati
+
+| Campo | Tipo PostgreSQL | Obbligatorio | Significato |
+|---|---|---|---|
+| `id` | bigint | Sì | Chiave primaria |
+| `work_unit_id` | bigint | Sì | Macchina interessata |
+| `state_id` | bigint | Sì | Stato definito in PRD_state |
+| `area_id` | bigint | Sì | Reparto; nello storico conserva la collocazione dell’intervallo |
+| `started_at` | timestamp(0) with time zone | Sì | Inizio incluso dell’intervallo |
+| `ended_at` | timestamp(0) with time zone | No | Fine esclusa; NULL indica intervallo aperto |
+| `last_observed_at` | timestamp(0) with time zone | Sì | Ultima rilevazione che conferma lo stato |
+| `source` | character varying(20) | Sì | DRIVER, MANUAL, SYSTEM oppure SIMULATION |
+| `quality` | character varying(20) | Sì | DIRECT, ESTIMATED, MISSING oppure SIMULATED |
+| `is_simulated` | boolean | Sì | Identifica i dati di simulazione |
+| `source_event_id` | uuid | No | UUID facoltativo univoco dell’evento sorgente; non è un registro completo dei messaggi |
+| `created_at` | timestamp(0) with time zone | No | Creazione del record |
+| `updated_at` | timestamp(0) with time zone | No | Ultima modifica |
+
+Vincoli:
+
+- `PRIMARY KEY (id)`
+- `CHECK (((ended_at IS NULL) OR (ended_at > started_at)))`
+- `EXCLUDE USING gist (work_unit_id WITH =, tstzrange(started_at, ended_at, '[)'::text) WITH &&)`
+- `CHECK (((last_observed_at >= started_at) AND ((ended_at IS NULL) OR (last_observed_at <= ended_at))))`
+- `CHECK (((quality)::text = ANY ((ARRAY['DIRECT'::character varying, 'ESTIMATED'::character varying, 'MISSING'::character varying, 'SIMULATED'::character varying])::text[])))`
+- `CHECK (((is_simulated = ((source)::text = 'SIMULATION'::text)) AND (is_simulated = ((quality)::text = 'SIMULATED'::text))))`
+- `CHECK (((source)::text = ANY ((ARRAY['DRIVER'::character varying, 'MANUAL'::character varying, 'SYSTEM'::character varying, 'SIMULATION'::character varying])::text[])))`
+- `FOREIGN KEY (area_id) REFERENCES "PRD_area"(id) ON DELETE RESTRICT`
+- `UNIQUE (source_event_id)`
+- `FOREIGN KEY (state_id) REFERENCES "PRD_state"(id) ON DELETE RESTRICT`
+- `FOREIGN KEY (work_unit_id) REFERENCES "PRD_work_unit"(id) ON DELETE RESTRICT`
+
+## 5. Regole particolari delle macchine
+
+- `is_connected` serve a distinguere macchine collegate e non collegate e a filtrare
+  l'elenco. Non rappresenta la raggiungibilità in tempo reale e non avvia programmi.
+- Le 10 macchine precedentemente configurate sono state conservate come collegate.
+  Il valore iniziale per una nuova macchina è falso.
+- `code` è univoco in tutta l'anagrafica; i codici dei reparti sono univoci nello
+  stabilimento e quelli dei CdL nel reparto.
+- La coppia `(work_center_id, area_id)` è controllata dal database contro
+  `PRD_work_center(id, area_id)`. Cambiare reparto a un CdL con macchine assegnate
+  richiede prima di risolvere le assegnazioni incoerenti.
+- Una macchina o uno stato con dati storici non si possono cancellare: disabilitare
+  l'anagrafica se deve essere conservato lo storico.
+
+## 6. Catalogo stati
+
+| Codice | Significato |
+|---|---|
+| OFF | Spenta |
+| IDLE | Accesa in attesa |
+| RUNNING | Lavorazione |
+| SETUP | Attrezzaggio |
+| FAULT | Guasto / allarme bloccante |
+| MAINTENANCE | Manutenzione |
+| UNKNOWN | Sconosciuto |
+
+`PRD_state` non contiene category o sort_order. La pagina ordina per codice e
+consente la scelta visuale del colore. Modificare il significato di uno stato già
+usato altera l'interpretazione del passato: preferire nuovi codici o disabilitazione.
+
+## 7. Intervalli di stato e futura alimentazione
+
+Ogni record descrive un intervallo `[started_at, ended_at)`. Due intervalli
+consecutivi possono condividere lo stesso confine senza sovrapporsi.
+Un solo intervallo per macchina può restare aperto. La durata è calcolata, non
+memorizzata. `last_observed_at` deve cadere nell'intervallo, includendo la fine.
+
+Indici: `(work_unit_id, started_at)`, `(area_id, started_at)`, UUID sorgente univoco,
+indice univoco parziale sull'intervallo aperto e vincolo GiST di esclusione.
+Il GiST usa l'estensione PostgreSQL `btree_gist`.
+
+Il futuro agent dovrà:
+
+1. associare la macchina a un identificativo anagrafico stabile e risolvere il codice stato;
+2. usare l'istante effettivo della rilevazione, con fuso, distinguendolo dalla ricezione;
+3. aggiornare l'ultima conferma quando lo stato non cambia;
+4. chiudere l'intervallo precedente e aprire quello nuovo nella stessa transazione;
+5. gestire reinvii, concorrenza e dati tardivi senza produrre sovrapposizioni;
+6. conservare il reparto storico e distinguere assenza di dati da macchina spenta.
+
+Per dati reali: `is_simulated=false`, origine DRIVER/MANUAL/SYSTEM e qualità
+DIRECT/ESTIMATED/MISSING. Per simulazioni il database impone contemporaneamente
+`is_simulated=true`, `source=SIMULATION`, `quality=SIMULATED`.
+
+`source_event_id` è un supporto all'identificazione dell'evento che apre un
+intervallo; da solo non garantisce la deduplicazione di tutte le conferme.
+Protocollo di ingestione, coda locale e agent non sono ancora implementati.
+
+Il reparto dell'intervallo è uno snapshot dell'assegnazione. Per mantenere corretta
+l'attribuzione storica allo stabilimento non cambiare retroattivamente lo
+stabilimento di un reparto già usato; creare una nuova anagrafica o progettare
+lo storico delle assegnazioni quando servirà.
+
+## 8. Dataset dimostrativo
+
+Sono presenti **1000 intervalli simulati**, distribuiti sulle **10 macchine**:
+100 per macchina, tutti chiusi e collocati nel passato. Il seeder non sovrascrive
+uno storico già popolato e non duplica il dataset esistente.
+
+```bash
+# Catalogo stati: aggiunge solo codici mancanti.
+php artisan db:seed --class=ProductionStateSeeder --force
+
+# Solo per ambienti dimostrativi: non è una procedura di acquisizione.
+php artisan db:seed --class=ProductionWorkUnitStateSimulationSeeder --force
+```
+
+Escludere sempre la simulazione dai report reali. Una fine nulla significa uno
+stato aperto, ma per considerarlo attuale bisogna controllare anche la freschezza
+dell'ultima conferma: questo controllo dell'agent è ancora da implementare.
+
+## 9. Esempi SQL in sola lettura
+
+Quantità di intervalli per origine:
+
+```sql
+SELECT source, quality, is_simulated, count(*)
+FROM "PRD_work_unit_state"
+GROUP BY source, quality, is_simulated;
+```
+
+Ore per macchina e stato, soltanto intervalli reali chiusi:
+
+```sql
+SELECT u.code, s.code AS state_code,
+       sum(extract(epoch FROM (h.ended_at - h.started_at))) / 3600 AS hours
+FROM "PRD_work_unit_state" h
+JOIN "PRD_work_unit" u ON u.id = h.work_unit_id
+JOIN "PRD_state" s ON s.id = h.state_id
+WHERE h.is_simulated = false AND h.ended_at IS NOT NULL
+GROUP BY u.code, s.code ORDER BY u.code, s.code;
+```
+
+Per analisi giornaliere o per turno si deve intersecare ogni intervallo con il
+periodo del report, usando il fuso dello stabilimento concordato. La query sopra
+è un totale complessivo e non effettua questa ripartizione. I calendari turni
+non sono ancora presenti nello schema.
+
+## 10. Dashboard e compatibilità attuale
+
+Le rotte `/dashboard-machines/status` (autenticata) e `/stato-macchine/status`
+(pubblica) leggono il file indicato da `config('machines.status_file')`.
+Predefinito: `runtime/opcua/machine_status_normalized.json`.
+Il refresh del browser è `max(5, MACHINES_REFRESH_SECONDS)`, predefinito 10 secondi.
+Il file deve essere pubblicato da un processo esterno con sostituzione atomica.
+
+Formato minimo esemplificativo:
+
+```json
+{
+  "generated_at": "2026-10-29T08:00:00Z",
+  "machines": [{
+    "machine": {"name":"MACCHINA ESEMPIO","plant":"STABILIMENTO","department":"REPARTO","state":"Lavorazione","program":null},
+    "production": {"producedPieces":null,"targetPieces":null,"cycleTime":null},
+    "alarm": {"active":false},
+    "process": {"current":null},
+    "connection": {"state":"online","lastUpdate":"2026-10-29T08:00:00Z"},
+    "raw": {},
+    "errors": {}
+  }]
+}
+```
+
+La vista pubblica espone solo nome, stabilimento, reparto e stato sintetico.
+La normalizzazione esistente rappresenta anche un collegamento offline come
+spenta: è un comportamento dello snapshot legacy, non una regola da replicare
+nell'agent o nello storico nuovo. Mancanza/errore dello snapshot produce HTTP 503.
+Nessun dato simulato SQL viene mescolato automaticamente allo snapshot.
+
+## 11. File applicativi e manutenzione
+
+| File | Scopo |
+|---|---|
+| `routes/production.php` | Rotte CRUD delle quattro anagrafiche |
+| `app/Http/Controllers/ProductionMasterController.php` | Autorizzazione, filtri e validazioni |
+| `resources/views/produzione` | Moduli, tabelle, selettore colore e selettore CdL |
+| `app/Http/Controllers/MachineDashboardController.php` | Visualizzazione dello snapshot |
+| `config/machines.php` | Percorso snapshot e refresh browser |
+| `database/migrations` | Schema corrente tramite evoluzione storica |
+| `database/seeders/ProductionStateSeeder.php` | Catalogo stati |
+| `database/seeders/ProductionWorkUnitStateSimulationSeeder.php` | Dataset dimostrativo |
+| `scripts/test_machine_state_history.php` | Verifica vincoli e filtri sul dataset demo |
+| `scripts/test_menu_item_updates.php` | Regressione salvataggio e riordino menu |
+
+Le migrazioni vecchie che creavano link, simulazione e polling restano come
+storia dello schema. Le migrazioni successive li eliminano: non rappresentano
+componenti operativi. Non eliminare o rieseguire indiscriminatamente migrazioni
+già registrate; alcune non supportano rollback automatico.
+
+Dopo modifiche al codice rigenerare cache e riavviare gentilmente i worker.
+Backup: database completo, `.env`/APP_KEY, storage e snapshot. Il ripristino
+amministrativo generale non svuota le tabelle PRD_; l'eliminazione della struttura
+personalizzata può rimuovere l'area dal menu, lasciando intatti i dati.
+
+## 12. Stato delle integrazioni
+
+**Operativo:** anagrafiche, filtri, autorizzazioni, catalogo stati, lettura snapshot,
+schema storico e vincoli, dataset simulato.
+
+**Operativo esterno al portale:** scanner Python periodico e aggiornamento dello
+snapshot JSON; vedere [Acquisizione macchine](ACQUISIZIONE_MACCHINE.md).
+
+**Da realizzare:** agent per l’alimentazione reale dello storico, controllo freschezza, consultazione/report SQL nel portale,
+articoli/OdP e storico delle quantità. Nessuna di queste funzioni viene dichiarata
+attiva dalla sola presenza delle tabelle.
