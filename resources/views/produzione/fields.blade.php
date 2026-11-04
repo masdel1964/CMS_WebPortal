@@ -18,6 +18,7 @@
 <label>Nome<input type="text" name="name" maxlength="{{ $definition['entity'] === 'stati' ? 100 : 150 }}" value="{{ $value('name') }}" required></label>
 @if ($definition['entity'] === 'macchine')
     <label class="check-field"><input type="hidden" name="is_connected" value="0"><input type="checkbox" name="is_connected" value="1" @checked($value('is_connected', false))><span>Macchina collegata</span></label>
+    <label class="check-field"><input type="hidden" name="use_standard_schedule" value="0"><input type="checkbox" name="use_standard_schedule" value="1" @checked($value('use_standard_schedule', true))><span>Calendario standard</span></label>
     <label>Centro di lavoro (facoltativo)
         @include('produzione.work-center-select', ['selectedCenter' => $value('work_center_id'), 'selectedArea' => $value('area_id')])
     </label>

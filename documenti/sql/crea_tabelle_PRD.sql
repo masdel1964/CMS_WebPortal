@@ -1,5 +1,5 @@
 -- Schema Produzione del portale - PostgreSQL 16
--- Generato dalla struttura effettiva il 30 ottobre 2026.
+-- Generato dalla struttura effettiva il 4 novembre 2026.
 -- Prerequisiti: tabella public.sites con id bigint PRIMARY KEY (o UNIQUE).
 -- Eseguire con un ruolo autorizzato a creare tabelle e l'estensione btree_gist.
 -- Le tabelle PRD_* devono essere assenti: non vengono eliminate o sovrascritte.
@@ -160,6 +160,7 @@ CREATE TABLE public."PRD_work_unit" (
     created_at timestamp(0) with time zone,
     updated_at timestamp(0) with time zone,
     is_connected boolean DEFAULT false NOT NULL,
+    use_standard_schedule boolean DEFAULT true NOT NULL,
     CONSTRAINT prd_work_unit_service_dates_check CHECK ((decommissioned_on >= commissioned_on))
 );
 
@@ -181,6 +182,47 @@ CREATE SEQUENCE public."PRD_work_unit_id_seq"
 --
 
 ALTER SEQUENCE public."PRD_work_unit_id_seq" OWNED BY public."PRD_work_unit".id;
+
+
+--
+-- Name: PRD_work_unit_schedule; Type: TABLE; Schema: public; Owner: -
+--
+
+CREATE TABLE public."PRD_work_unit_schedule" (
+    id bigint NOT NULL,
+    use_standard_schedule boolean DEFAULT false NOT NULL,
+    work_unit_id bigint,
+    weekday smallint NOT NULL,
+    available_hours numeric(5,2) NOT NULL,
+    valid_from timestamp(6) with time zone NOT NULL,
+    valid_to timestamp(6) with time zone,
+    description text,
+    created_at timestamp(0) with time zone,
+    updated_at timestamp(0) with time zone,
+    CONSTRAINT prd_schedule_hours_check CHECK (((available_hours >= (0)::numeric) AND (available_hours <= (24)::numeric))),
+    CONSTRAINT prd_schedule_target_check CHECK (((use_standard_schedule AND (work_unit_id IS NULL)) OR ((NOT use_standard_schedule) AND (work_unit_id IS NOT NULL)))),
+    CONSTRAINT prd_schedule_validity_check CHECK (((valid_to IS NULL) OR (valid_to > valid_from))),
+    CONSTRAINT prd_schedule_weekday_check CHECK (((weekday >= 1) AND (weekday <= 7)))
+);
+
+
+--
+-- Name: PRD_work_unit_schedule_id_seq; Type: SEQUENCE; Schema: public; Owner: -
+--
+
+CREATE SEQUENCE public."PRD_work_unit_schedule_id_seq"
+    START WITH 1
+    INCREMENT BY 1
+    NO MINVALUE
+    NO MAXVALUE
+    CACHE 1;
+
+
+--
+-- Name: PRD_work_unit_schedule_id_seq; Type: SEQUENCE OWNED BY; Schema: public; Owner: -
+--
+
+ALTER SEQUENCE public."PRD_work_unit_schedule_id_seq" OWNED BY public."PRD_work_unit_schedule".id;
 
 
 --
@@ -257,6 +299,13 @@ ALTER TABLE ONLY public."PRD_work_unit" ALTER COLUMN id SET DEFAULT nextval('pub
 
 
 --
+-- Name: PRD_work_unit_schedule id; Type: DEFAULT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."PRD_work_unit_schedule" ALTER COLUMN id SET DEFAULT nextval('public."PRD_work_unit_schedule_id_seq"'::regclass);
+
+
+--
 -- Name: PRD_work_unit_state id; Type: DEFAULT; Schema: public; Owner: -
 --
 
@@ -296,6 +345,14 @@ ALTER TABLE ONLY public."PRD_work_unit"
 
 
 --
+-- Name: PRD_work_unit_schedule PRD_work_unit_schedule_pkey; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."PRD_work_unit_schedule"
+    ADD CONSTRAINT "PRD_work_unit_schedule_pkey" PRIMARY KEY (id);
+
+
+--
 -- Name: PRD_work_unit_state PRD_work_unit_state_pkey; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -309,6 +366,22 @@ ALTER TABLE ONLY public."PRD_work_unit_state"
 
 ALTER TABLE ONLY public."PRD_area"
     ADD CONSTRAINT prd_area_site_id_code_unique UNIQUE (site_id, code);
+
+
+--
+-- Name: PRD_work_unit_schedule prd_schedule_machine_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."PRD_work_unit_schedule"
+    ADD CONSTRAINT prd_schedule_machine_no_overlap EXCLUDE USING gist (work_unit_id WITH =, weekday WITH =, tstzrange(valid_from, valid_to, '[)'::text) WITH &&) WHERE ((NOT use_standard_schedule));
+
+
+--
+-- Name: PRD_work_unit_schedule prd_schedule_standard_no_overlap; Type: CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."PRD_work_unit_schedule"
+    ADD CONSTRAINT prd_schedule_standard_no_overlap EXCLUDE USING gist (weekday WITH =, tstzrange(valid_from, valid_to, '[)'::text) WITH &&) WHERE (use_standard_schedule);
 
 
 --
@@ -360,6 +433,20 @@ ALTER TABLE ONLY public."PRD_work_unit_state"
 
 
 --
+-- Name: prd_schedule_machine_active_day; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX prd_schedule_machine_active_day ON public."PRD_work_unit_schedule" USING btree (work_unit_id, weekday) WHERE ((NOT use_standard_schedule) AND (valid_to IS NULL));
+
+
+--
+-- Name: prd_schedule_standard_active_day; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE UNIQUE INDEX prd_schedule_standard_active_day ON public."PRD_work_unit_schedule" USING btree (weekday) WHERE (use_standard_schedule AND (valid_to IS NULL));
+
+
+--
 -- Name: prd_unit_state_one_open; Type: INDEX; Schema: public; Owner: -
 --
 
@@ -378,6 +465,13 @@ CREATE INDEX prd_work_unit_area_id_index ON public."PRD_work_unit" USING btree (
 --
 
 CREATE INDEX prd_work_unit_is_connected_index ON public."PRD_work_unit" USING btree (is_connected);
+
+
+--
+-- Name: prd_work_unit_schedule_work_unit_id_weekday_index; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX prd_work_unit_schedule_work_unit_id_weekday_index ON public."PRD_work_unit_schedule" USING btree (work_unit_id, weekday);
 
 
 --
@@ -431,6 +525,14 @@ ALTER TABLE ONLY public."PRD_work_unit"
 
 ALTER TABLE ONLY public."PRD_work_unit"
     ADD CONSTRAINT prd_work_unit_center_area_foreign FOREIGN KEY (work_center_id, area_id) REFERENCES public."PRD_work_center"(id, area_id) ON DELETE RESTRICT;
+
+
+--
+-- Name: PRD_work_unit_schedule prd_work_unit_schedule_work_unit_id_foreign; Type: FK CONSTRAINT; Schema: public; Owner: -
+--
+
+ALTER TABLE ONLY public."PRD_work_unit_schedule"
+    ADD CONSTRAINT prd_work_unit_schedule_work_unit_id_foreign FOREIGN KEY (work_unit_id) REFERENCES public."PRD_work_unit"(id) ON DELETE RESTRICT;
 
 
 --

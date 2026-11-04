@@ -101,3 +101,25 @@ Istruzioni: `documenti/ACQUISIZIONE_MACCHINE.md`.
 
 Le migrazioni già applicate sono conservate: quelle che citano componenti rimossi
 rappresentano l'evoluzione storica, non funzionalità ancora attive.
+
+
+## Calendari di disponibilità
+
+Dal 3 novembre 2026 Produzione comprende la pagina **Calendari macchina**
+(`/produzione/calendari`). Il calendario standard iniziale è di 24 ore dal lunedì
+al venerdì e zero nel fine settimana. Dal 4 novembre 2026 ogni salvataggio attiva subito una nuova versione,
+conservando le precedenti anche quando modificate nello stesso giorno.
+Soltanto l’ultima versione è attiva per ciascun calendario. Sono gestibili anche calendari specifici;
+l’anagrafica macchina permette di scegliere standard o specifico mediante
+`use_standard_schedule`. I calendari non modificano l’acquisizione esterna e non
+introducono automaticamente nuovi indicatori statistici.
+
+
+## Statistiche Produzione
+
+La voce **Statistiche** analizza lo storico simulato per singola macchina con
+filtri per stabilimento, reparto e periodo, indicatori di utilizzo e copertura,
+grafici giornalieri, ripartizione degli stati e timeline. Il calendario viene selezionato automaticamente dall’anagrafica macchina:
+si applica la sua versione attiva a tutto il periodo, senza selettori aggiuntivi
+né riferimenti ai dati simulati nell’interfaccia. Dati mancanti e sconosciuti sono
+separati. Acquisizione esterna e pagine dello stato dinamico restano indipendenti.

@@ -1,6 +1,6 @@
 # Modulo Produzione — portale e base dati
 
-**Stato verificato: 30 ottobre 2026.** Questo documento descrive le funzionalità
+**Stato verificato: 4 novembre 2026.** Questo documento descrive le funzionalità
 presenti, distinguendole dalle integrazioni ancora da realizzare.
 
 ## 1. Responsabilità e confini
@@ -136,6 +136,7 @@ Vincoli:
 | `created_at` | timestamp(0) with time zone | No | Creazione del record |
 | `updated_at` | timestamp(0) with time zone | No | Ultima modifica |
 | `is_connected` | boolean | Sì | Macchina interconnessa: indicazione anagrafica, non stato online e non comando di avvio |
+| `use_standard_schedule` | boolean | Sì | Usa il calendario standard; predefinito true anche per le macchine già presenti |
 
 Vincoli:
 
@@ -371,3 +372,116 @@ snapshot JSON; vedere [Acquisizione macchine](ACQUISIZIONE_MACCHINE.md).
 **Da realizzare:** agent per l’alimentazione reale dello storico, controllo freschezza, consultazione/report SQL nel portale,
 articoli/OdP e storico delle quantità. Nessuna di queste funzioni viene dichiarata
 attiva dalla sola presenza delle tabelle.
+
+
+## 13. Disponibilità settimanale delle macchine
+
+`PRD_work_unit.use_standard_schedule` sceglie il calendario standard condiviso
+(true) o quello specifico della macchina (false). Il flag è modificabile
+nell’inserimento e nell’elenco delle macchine.
+
+La pagina **Produzione → Calendari macchina**, `/produzione/calendari`, distingue:
+
+- **Calendario standard:** un calendario condiviso, modificabile.
+- **Calendario specifico macchina:** si seleziona la macchina e si gestisce il suo calendario indipendente.
+
+Per ogni calendario soltanto l’ultima versione è attiva. Ogni salvataggio crea
+sette nuovi record e archivia la versione precedente nella stessa transazione.
+Anche modifiche successive nello stesso giorno restano versioni distinte.
+Non si impostano decorrenze o date future. Lo storico è consultabile, con una riga
+per versione contenente giorni, ore, totale settimanale e note. Le vecchie versioni
+non si modificano dall’interfaccia. Un controllo impedisce a una pagina rimasta
+aperta di sovrascrivere una versione salvata da un’altra sessione.
+
+Il calendario standard iniziale è di 24 ore dal lunedì al venerdì e zero nel
+fine settimana (120 ore/settimana), modificabile con “Salva nuova versione”.
+Un calendario specifico viene applicato alla macchina soltanto quando il suo flag
+“Calendario standard” è disattivato. Configurarlo non cambia automaticamente il flag.
+
+### Tabella PRD_work_unit_schedule
+
+| Campo | Tipo | Significato |
+|---|---|---|
+| id | bigint | Chiave primaria del record giornaliero |
+| use_standard_schedule | boolean, default false | true per lo standard, false per il calendario specifico |
+| work_unit_id | bigint nullable | FK alla macchina, ON DELETE RESTRICT; NULL solo per lo standard |
+| weekday | smallint | 1 lunedì fino a 7 domenica |
+| available_hours | numeric(5,2) | Da 0 a 24 ore incluse |
+| valid_from | timestamptz(6) | Istante di attivazione, comune ai sette record della versione |
+| valid_to | timestamptz(6) nullable | Istante di archiviazione escluso; NULL soltanto per la versione attiva |
+| description | text nullable | Note della versione |
+| created_at, updated_at | timestamptz nullable | Date di gestione |
+
+Dal 4 novembre 2026 gli estremi di validità includono ora e microsecondi:
+intervallo `[valid_from, valid_to)`. Le versioni esistenti sono conservate,
+convertendo le vecchie date locali (Europe/Rome) in istanti. La migrazione
+chiude ogni versione all’inizio della successiva e lascia aperta solo l’ultima.
+
+CHECK e FK impongono destinatario, giorno, ore e validità coerenti; indici unici
+parziali impediscono due record attivi per lo stesso giorno e destinatario.
+I vincoli GiST impediscono sovrapposizioni fra intervalli storici. Il salvataggio
+settimanale è atomico e serializzato. Una settimana assente significa calendario
+non configurato; non equivale a zero ore e non attiva un ritorno automatico allo standard.
+
+File: `ProductionScheduleController.php`, `produzione/schedules-index.blade.php`,
+`routes/production.php`. Verifica: `php scripts/test_production_schedules.php`
+(versioni multiple nello stesso giorno, ultima versione attiva, storico conservato,
+separazione fra calendari, validazione, autorizzazioni e modifiche concorrenti;
+tutti i dati di prova vengono annullati).
+
+Le ore giornaliere non definiscono gli orari dei turni o le festività. Il flag
+macchina non conserva la storia dei passaggi fra standard e specifico. Questa
+gestione non introduce automaticamente nuovi indicatori statistici e non cambia
+l’acquisizione esterna delle macchine.
+
+
+## 14. Statistiche delle singole macchine
+
+Pagina **Produzione → Statistiche**, `/produzione/statistiche`, disponibile dal
+4 novembre 2026 con le autorizzazioni del menu Produzione. Non modifica né legge
+lo snapshot dinamico delle macchine e non avvia acquisizioni.
+
+La pagina usa esclusivamente `PRD_work_unit_state.is_simulated = true`. I dati
+reali, se presenti, sono esclusi. Si selezionano stabilimento, reparto, macchina
+e periodo (massimo 93 giorni); il periodo iniziale deriva dai dati simulati della
+macchina. Stabilimento e reparto filtrano l’anagrafica macchina corrente.
+
+Indicatori: ore disponibili, ore RUNNING, rapporto RUNNING/disponibilità, copertura
+dello storico. Grafici SVG senza dipendenze esterne: barre giornaliere disponibili
+vs lavorate, ripartizione per stato, linea dell’utilizzo e timeline giornaliera
+selezionabile. Sono presenti tabelle di frequenza/durata, le dieci interruzioni
+più lunghe e una tabella giornaliera accessibile.
+
+### Calendario e significato dei valori
+
+La pagina applica automaticamente la versione attiva del calendario indicato da
+`PRD_work_unit.use_standard_schedule`: standard condiviso se true, specifico della
+macchina se false. Non è presente un selettore per cambiare calendario nelle statistiche.
+La versione attiva è applicata a tutti i giorni del periodo selezionato; non è una
+ricostruzione delle vecchie versioni di disponibilità.
+
+La pagina non mostra etichette o riferimenti alla simulazione. Il filtro sottostante
+`is_simulated = true` è conservato: questa modifica riguarda la presentazione e la
+scelta del calendario, non l’origine dei dati né la scansione esterna.
+
+Calendario incompleto: totale disponibile e utilizzo non calcolabili, non zero.
+Zero ore pianificate: rapporto di utilizzo non calcolabile. Valori oltre il 100%
+sono mostrati senza limitarli. Non è previsto ritorno automatico allo standard
+quando manca il calendario specifico della macchina.
+
+Gli intervalli sono ritagliati al periodo e divisi alle mezzanotti Europe/Rome,
+con giornate di 23/25 ore al cambio dell’ora. Gli intervalli chiusi arrivano alla
+fine registrata; quelli aperti solo all’ultima osservazione. La copertura considera
+il tempo trascorso, senza includere il futuro della giornata corrente; le ore del
+calendario rappresentano invece l’intera giornata pianificata.
+
+Assenza di dati e stato UNKNOWN sono distinti. La barra degli stati comprende il
+tempo senza dati; le percentuali della legenda sono sul solo tempo osservato.
+Gli episodi contano gli intervalli che intersecano il periodo e le loro durate sono
+ritagliate: non rappresentano necessariamente il numero di guasti iniziati nel periodo.
+Lavorazione dentro/fuori turno, OEE, quantità e scarti non sono calcolati.
+
+File: `ProductionStatisticsController.php`, `app/Services/ProductionStatistics.php`,
+`produzione/statistics-index.blade.php`, `public/css/production-statistics.css`,
+`public/js/production-statistics.js`. Verifica:
+`php scripts/test_production_statistics.php` (dati di prova annullati a fine test).

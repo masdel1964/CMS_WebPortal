@@ -11,3 +11,8 @@ foreach (array_keys(ProductionMasterController::definitions()) as $entity) {
         Route::delete('/{record}', [ProductionMasterController::class, 'destroy'])->whereNumber('record')->defaults('entity', $entity)->name('destroy');
     });
 }
+
+Route::get('/produzione/calendari', [\App\Http\Controllers\ProductionScheduleController::class, 'index'])->name('produzione.calendari.index');
+Route::patch('/produzione/calendari', [\App\Http\Controllers\ProductionScheduleController::class, 'update'])->name('produzione.calendari.update');
+
+Route::get('/produzione/statistiche', [\App\Http\Controllers\ProductionStatisticsController::class, 'index'])->name('produzione.statistiche.index');

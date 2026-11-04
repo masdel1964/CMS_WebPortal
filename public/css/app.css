@@ -3298,3 +3298,12 @@ body {
     font-size: 13px;
     color: var(--color-text);
 }
+
+/* Calendari: settimana attiva e una riga per versione storica. */
+.schedule-tabs { margin-bottom: 20px; flex-wrap: wrap; }
+.schedule-current-summary { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; margin: 16px 0; }
+.schedule-week-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.schedule-week-grid label { min-width: 0; }
+.schedule-week-grid input { width: 100%; box-sizing: border-box; }
+.schedule-week-grid label > span { font-size: .85rem; color: #64748b; }
+.schedule-history-table { min-width: 1100px; }

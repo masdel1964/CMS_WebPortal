@@ -9,6 +9,7 @@
     if ($machine) {
         $columns += [
             'is_connected' => ['label' => 'Collegamento', 'type' => 'connected', 'width' => 130],
+            'use_standard_schedule' => ['label' => 'Calendario', 'type' => 'schedule', 'width' => 140],
             'work_center_id' => ['label' => 'CdL (facoltativo)', 'type' => 'center', 'width' => 220],
             'manufacturer' => ['label' => 'Costruttore', 'max' => 150, 'width' => 140],
             'model' => ['label' => 'Modello', 'max' => 150, 'width' => 140],
@@ -55,6 +56,11 @@
                             <select form="{{ $formId }}" name="is_connected" aria-label="Macchina collegata" required>
                                 <option value="1" @selected($value('is_connected'))>Collegata</option>
                                 <option value="0" @selected(!$value('is_connected'))>Non collegata</option>
+                            </select>
+                        @elseif (($column['type'] ?? '') === 'schedule')
+                            <select form="{{ $formId }}" name="use_standard_schedule" aria-label="Calendario macchina" required>
+                                <option value="1" @selected($value('use_standard_schedule'))>Standard</option>
+                                <option value="0" @selected(!$value('use_standard_schedule'))>Specifico</option>
                             </select>
                         @elseif (($column['type'] ?? '') === 'center')
                             @include('produzione.work-center-select', ['selectedCenter' => $value('work_center_id'), 'selectedArea' => $value('area_id'), 'centerFormId' => $formId])

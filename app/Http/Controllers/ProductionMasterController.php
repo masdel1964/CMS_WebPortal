@@ -106,6 +106,7 @@ class ProductionMasterController extends Controller
         }
         if ($definition['entity'] === 'macchine') {
             $rules['is_connected'] = ['required', 'boolean'];
+            $rules['use_standard_schedule'] = ['required', 'boolean'];
             $rules['work_center_id'] = ['nullable', 'integer', Rule::exists('PRD_work_center', 'id')->where('area_id', $request->input('area_id'))];
             foreach (['manufacturer' => 150, 'model' => 150, 'serial_number' => 100] as $field => $length) {
                 $rules[$field] = ['nullable', 'string', "max:$length"];
