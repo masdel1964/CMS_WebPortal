@@ -1,6 +1,6 @@
 # Modulo Produzione — portale e base dati
 
-**Stato verificato: 4 novembre 2026.** Questo documento descrive le funzionalità
+**Stato verificato: 5 novembre 2026.** Questo documento descrive le funzionalità
 presenti, distinguendole dalle integrazioni ancora da realizzare.
 
 ## 1. Responsabilità e confini
@@ -23,7 +23,7 @@ Dal 30 ottobre 2026 lo scanner Python storico è attivo come servizio esterno
 Risiede in `/home/master/machine-acquisition/` e aggiorna lo snapshot JSON.
 L’agent per lo storico non è ancora implementato. Laravel non esegue acquisizioni
 e non alimenta automaticamente lo storico. Le dashboard attuali leggono ancora lo
-snapshot JSON; non usano i 1000 record simulati come stato corrente.
+snapshot JSON; non usano lo storico simulato come stato corrente.
 
 Articoli, OdP, fasi e quantità prodotte/scartate non fanno parte dello schema
 attuale. Lo stato macchina è tenuto concettualmente distinto dal lavoro prodotto.
@@ -36,6 +36,8 @@ attuale. Lo stato macchina è tenuto concettualmente distinto dal lavoro prodott
 | Centri di lavoro | `/produzione/centri-di-lavoro` | Gestione CdL; filtri stabilimento/reparto |
 | Macchine | `/produzione/macchine` | Gestione macchine; filtri stabilimento/reparto/collegamento |
 | Stati macchina | `/produzione/stati` | Catalogo stati, colori e abilitazione |
+| Calendari macchina | `/produzione/calendari` | Standard, specifici e versioni storiche |
+| Statistiche macchina | `/produzione/statistiche` | Utilizzo e copertura, filtri temporali dipendenti |
 | Dashboard macchine | `/dashboard-machines` | Visualizzazione autenticata dello snapshot |
 | Stato macchine pubblico | `/stato-macchine` | Vista pubblica con soli dati sintetici |
 
@@ -47,7 +49,8 @@ I moduli richiedono autenticazione e token CSRF.
 Le quattro pagine anagrafiche controllano voce e area attive e appartenenza a un
 gruppo abilitato alla relativa area. Dashboard autenticata e dashboard pubblica
 seguono invece le rispettive rotte. Non sono presenti le pagine di configurazione
-connessioni, Link macchine o simulazione. Non esiste ancora una pagina dello storico.
+delle connessioni: il portale gestisce i calendari e analizza lo storico SQL
+tramite Statistiche macchina. Non è presente un editor manuale degli intervalli.
 
 Il riordino e la rinomina delle voci conservano la rotta esistente. La gestione
 menu non deve rigenerare i nomi delle rotte operative.
@@ -174,6 +177,9 @@ Vincoli:
 | `state_id` | bigint | Sì | Stato definito in PRD_state |
 | `area_id` | bigint | Sì | Reparto; nello storico conserva la collocazione dell’intervallo |
 | `started_at` | timestamp(0) with time zone | Sì | Inizio incluso dell’intervallo |
+| `year` | smallint generato STORED | Automatico | Anno civile dell’inizio, Europe/Rome |
+| `month` | smallint generato STORED | Automatico | Mese dell’inizio, da 1 a 12 |
+| `week` | smallint generato STORED | Automatico | Settimana ISO dell’inizio, da 1 a 53 |
 | `ended_at` | timestamp(0) with time zone | No | Fine esclusa; NULL indica intervallo aperto |
 | `last_observed_at` | timestamp(0) with time zone | Sì | Ultima rilevazione che conferma lo stato |
 | `source` | character varying(20) | Sì | DRIVER, MANUAL, SYSTEM oppure SIMULATION |
@@ -262,16 +268,32 @@ lo storico delle assegnazioni quando servirà.
 
 ## 8. Dataset dimostrativo
 
-Sono presenti **1000 intervalli simulati**, distribuiti sulle **10 macchine**:
-100 per macchina, tutti chiusi e collocati nel passato. Il seeder non sovrascrive
-uno storico già popolato e non duplica il dataset esistente.
+Dal 5 novembre 2026 sono presenti **51.060 intervalli simulati**, dal **1 gennaio
+2025 al 5 novembre 2026 alle 10:13 Europe/Rome**, sulle **10 macchine collegate**.
+Per ciascuno dei 674 giorni, da 5 a 10 macchine lavorano fra
+4 e 15 ore totali. Anche i fine settimana sono inclusi. Le macchine non selezionate
+per lavorare hanno zero ore RUNNING. Gli altri stati completano la copertura.
+
+Tutti i record sono chiusi, identificati come simulati e privi di sovrapposizioni;
+anno, mese e settimana sono generati automaticamente. Oggi viene coperto soltanto
+il tempo già trascorso. La simulazione usa le macchine attualmente collegate e il
+loro reparto corrente anche per le date precedenti alla creazione dell’anagrafica;
+non pretende di ricostruire assegnazioni storiche reali.
+
+Il nuovo seeder richiede uno storico vuoto e non cancella dati esistenti. Prima
+delle quattro del mattino rifiuta la generazione perché non potrebbe soddisfare
+il minimo di quattro ore per oggi senza introdurre dati futuri. Nessun aggiornamento
+periodico del dataset è pianificato.
 
 ```bash
 # Catalogo stati: aggiunge solo codici mancanti.
-php artisan db:seed --class=ProductionStateSeeder --force
+php artisan db:seed --class='PortalModules\Produzione\Database\Seeders\ProductionStateSeeder' --force
 
 # Solo per ambienti dimostrativi: non è una procedura di acquisizione.
-php artisan db:seed --class=ProductionWorkUnitStateSimulationSeeder --force
+php artisan db:seed --class='PortalModules\Produzione\Database\Seeders\ProductionHistoricalSimulationSeeder' --force
+
+# Verifica tutti i giorni, la soglia del 50%, le durate e le date.
+php scripts/test_production_historical_simulation.php
 ```
 
 Escludere sempre la simulazione dai report reali. Una fine nulla significa uno
@@ -340,14 +362,14 @@ Nessun dato simulato SQL viene mescolato automaticamente allo snapshot.
 
 | File | Scopo |
 |---|---|
-| `routes/production.php` | Rotte CRUD delle quattro anagrafiche |
-| `app/Http/Controllers/ProductionMasterController.php` | Autorizzazione, filtri e validazioni |
-| `resources/views/produzione` | Moduli, tabelle, selettore colore e selettore CdL |
+| `modules/produzione/routes/web.php` | Anagrafiche, calendari e statistiche |
+| `modules/produzione/src/Http/Controllers/ProductionMasterController.php` | Autorizzazione, filtri e validazioni |
+| `modules/produzione/resources/views` | Anagrafiche, calendari e cruscotto statistico |
 | `app/Http/Controllers/MachineDashboardController.php` | Visualizzazione dello snapshot |
 | `config/machines.php` | Percorso snapshot e refresh browser |
 | `database/migrations` | Schema corrente tramite evoluzione storica |
-| `database/seeders/ProductionStateSeeder.php` | Catalogo stati |
-| `database/seeders/ProductionWorkUnitStateSimulationSeeder.php` | Dataset dimostrativo |
+| `modules/produzione/database/seeders/ProductionStateSeeder.php` | Catalogo stati |
+| `modules/produzione/database/seeders/ProductionHistoricalSimulationSeeder.php` | Dataset storico 2025–oggi |
 | `scripts/test_machine_state_history.php` | Verifica vincoli e filtri sul dataset demo |
 | `scripts/test_menu_item_updates.php` | Regressione salvataggio e riordino menu |
 
@@ -359,17 +381,17 @@ già registrate; alcune non supportano rollback automatico.
 Dopo modifiche al codice rigenerare cache e riavviare gentilmente i worker.
 Backup: database completo, `.env`/APP_KEY, storage e snapshot. Il ripristino
 amministrativo generale non svuota le tabelle PRD_; l'eliminazione della struttura
-personalizzata può rimuovere l'area dal menu, lasciando intatti i dati.
+personalizzata ricrea i menu dei moduli installati, lasciando intatti i dati.
 
 ## 12. Stato delle integrazioni
 
 **Operativo:** anagrafiche, filtri, autorizzazioni, catalogo stati, lettura snapshot,
-schema storico e vincoli, dataset simulato.
+schema storico e vincoli, dataset simulato, calendari versionati e statistiche SQL.
 
 **Operativo esterno al portale:** scanner Python periodico e aggiornamento dello
 snapshot JSON; vedere [Acquisizione macchine](ACQUISIZIONE_MACCHINE.md).
 
-**Da realizzare:** agent per l’alimentazione reale dello storico, controllo freschezza, consultazione/report SQL nel portale,
+**Da realizzare:** agent per l’alimentazione reale dello storico, controllo freschezza,
 articoli/OdP e storico delle quantità. Nessuna di queste funzioni viene dichiarata
 attiva dalla sola presenza delle tabelle.
 
@@ -424,7 +446,7 @@ settimanale è atomico e serializzato. Una settimana assente significa calendari
 non configurato; non equivale a zero ore e non attiva un ritorno automatico allo standard.
 
 File: `ProductionScheduleController.php`, `produzione/schedules-index.blade.php`,
-`routes/production.php`. Verifica: `php scripts/test_production_schedules.php`
+`modules/produzione/routes/web.php`. Verifica: `php scripts/test_production_schedules.php`
 (versioni multiple nello stesso giorno, ultima versione attiva, storico conservato,
 separazione fra calendari, validazione, autorizzazioni e modifiche concorrenti;
 tutti i dati di prova vengono annullati).
@@ -437,14 +459,44 @@ l’acquisizione esterna delle macchine.
 
 ## 14. Statistiche delle singole macchine
 
-Pagina **Produzione → Statistiche**, `/produzione/statistiche`, disponibile dal
+Pagina **Produzione → Statistiche macchina**, `/produzione/statistiche`, disponibile dal
 4 novembre 2026 con le autorizzazioni del menu Produzione. Non modifica né legge
 lo snapshot dinamico delle macchine e non avvia acquisizioni.
 
 La pagina usa esclusivamente `PRD_work_unit_state.is_simulated = true`. I dati
-reali, se presenti, sono esclusi. Si selezionano stabilimento, reparto, macchina
-e periodo (massimo 93 giorni); il periodo iniziale deriva dai dati simulati della
-macchina. Stabilimento e reparto filtrano l’anagrafica macchina corrente.
+reali, se presenti, sono esclusi. Dal 5 novembre 2026 la pagina si apre senza
+macchina selezionata e senza calcoli, con tutti gli indicatori a zero. Stabilimento
+e reparto filtrano l’anagrafica corrente, senza selezionare automaticamente una
+macchina. Per avviare l’analisi si sceglie esplicitamente una macchina.
+
+Il periodo è definito da quattro tendine: **anno, mese, settimana, giorno**.
+Sono ammesse esclusivamente queste combinazioni:
+
+- solo anno: analisi annuale;
+- anno e mese: analisi mensile;
+- anno e settimana: analisi della settimana ISO (lunedì–domenica);
+- anno, mese e giorno: analisi della giornata.
+
+Tutte le altre combinazioni generano un errore. Le date devono esistere e i periodi
+non possono essere futuri. Il server verifica anche la presenza della settimana 53
+nell’anno ISO. Le tendine sono dipendenti e mostrano solo periodi che intersecano lo storico
+della macchina: gli anni disponibili, i mesi o le settimane dell’anno scelto,
+e i giorni del mese scelto. I giorni attraversati da un intervallo sono inclusi,
+anche se differenti dal giorno di inizio. Le settimane sono attribuite all’anno ISO.
+
+Scegliendo un mese si disabilita la settimana; scegliendo una settimana si
+disabilitano mese e giorno. Il giorno si abilita solo dopo il mese. Cambiando
+macchina si azzerano anno, mese, settimana e giorno; cambiando anno si azzerano
+mese, settimana e giorno; cambiando mese si azzera il giorno. Il server rifiuta anche selezioni manuali fuori dallo storico.
+
+All’apertura le tendine temporali sono disabilitate fino alla scelta della
+macchina e nessuna macchina viene selezionata automaticamente. Alla scelta della
+macchina si abilitano solo gli anni disponibili, senza preselezionarne uno;
+gli altri campi restano vuoti e disabilitati fino alla scelta dell’anno. Le macchine senza storico non offrono opzioni temporali. L’anno e il mese correnti,
+così come la settimana corrente, vengono limitati a oggi. Le settimane ISO possono
+attraversare il cambio anno. I grafici annuali sono aggregati per mese; restano
+disponibili il dettaglio giornaliero e la timeline. “Azzera” rimuove la macchina e
+riporta gli indicatori a zero.
 
 Indicatori: ore disponibili, ore RUNNING, rapporto RUNNING/disponibilità, copertura
 dello storico. Grafici SVG senza dipendenze esterne: barre giornaliere disponibili
@@ -481,7 +533,31 @@ Gli episodi contano gli intervalli che intersecano il periodo e le loro durate s
 ritagliate: non rappresentano necessariamente il numero di guasti iniziati nel periodo.
 Lavorazione dentro/fuori turno, OEE, quantità e scarti non sono calcolati.
 
-File: `ProductionStatisticsController.php`, `app/Services/ProductionStatistics.php`,
-`produzione/statistics-index.blade.php`, `public/css/production-statistics.css`,
-`public/js/production-statistics.js`. Verifica:
+File: `ProductionStatisticsController.php`, `modules/produzione/src/Services/ProductionStatistics.php`,
+`produzione/statistics-index.blade.php`, `modules/produzione/public/production-statistics.css`,
+`modules/produzione/public/production-statistics.js`. Verifica:
 `php scripts/test_production_statistics.php` (dati di prova annullati a fine test).
+
+
+### Campi temporali dello storico (5 novembre 2026)
+
+`PRD_work_unit_state.year`, `month`, `week` sono colonne calcolate e memorizzate
+in PostgreSQL a partire da `started_at`, convertito nel fuso Europe/Rome.
+Sono valorizzate anche per i record esistenti e si aggiornano automaticamente se
+cambia l’inizio. Gli agent non devono inserirle o aggiornarle esplicitamente.
+
+`year` è l’anno civile; `week` segue ISO 8601 (settimana da lunedì). Al cambio anno
+l’anno ISO può essere diverso: per raggruppamenti settimanali tra anni usare
+`EXTRACT(ISOYEAR FROM started_at AT TIME ZONE 'Europe/Rome')` insieme a `week`.
+I campi classificano l’inizio dell’intervallo: per durate distribuite su più
+mesi o settimane occorre comunque ritagliare gli intervalli ai confini del periodo.
+
+
+## 15. Pacchetto e versione
+
+Produzione è un modulo separato, versione 1.0.0, in `modules/produzione/`.
+La base gestisce registro, compatibilità, backup e storico delle operazioni.
+Gli URL delle pagine e i dati preesistenti sono stati conservati durante l’adozione.
+Installazione e aggiornamenti successivi usano gli script del pacchetto e
+`portal_module_migrations`, senza applicare migrazioni agli altri moduli.
+Vedere [Base e moduli](MODULI.md) per le procedure e il checkpoint reversibile.

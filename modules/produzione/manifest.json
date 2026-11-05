@@ -1,0 +1,86 @@
+{
+  "code": "produzione",
+  "name": "Produzione",
+  "description": "Anagrafiche industriali, stati, calendari e statistiche delle macchine.",
+  "version": "1.0.0",
+  "required_base_version": "1.0.0",
+  "table_prefix": "PRD_",
+  "namespace": "PortalModules\\Produzione\\",
+  "dependencies": {},
+  "legacy_migrations": [
+    "2026_10_20_000001_prepare_production_menu_section.php",
+    "2026_10_21_000001_create_production_master_tables.php",
+    "2026_10_21_000002_add_production_master_menu_items.php",
+    "2026_10_21_000003_remove_category_from_production_states.php",
+    "2026_10_21_000004_remove_sort_order_from_production_states.php",
+    "2026_10_21_000005_require_area_and_make_work_center_optional_for_work_units.php",
+    "2026_10_21_000006_reorder_work_unit_area_column.php",
+    "2026_10_21_000007_add_link_simulation_to_production_menu.php",
+    "2026_10_28_000001_create_production_work_unit_links_table.php",
+    "2026_10_28_000002_remove_link_simulation_menu_item.php",
+    "2026_10_28_000003_restore_production_menu_routes.php",
+    "2026_10_28_000004_connect_work_unit_link_menu.php",
+    "2026_10_29_000001_separate_machine_registry_and_state_history.php",
+    "2026_10_29_000002_remove_retired_machine_acquisition_settings.php",
+    "2026_11_03_000001_add_work_unit_schedules.php",
+    "2026_11_03_000002_initialize_standard_schedule.php",
+    "2026_11_04_000001_version_machine_schedules_on_save.php",
+    "2026_11_04_000002_add_production_statistics_menu.php",
+    "2026_11_05_000001_add_state_calendar_fields.php"
+  ],
+  "seeders": [
+    "PortalModules\\Produzione\\Database\\Seeders\\ProductionStateSeeder"
+  ],
+  "areas": [
+    {
+      "key": "produzione",
+      "label": "Produzione",
+      "items": [
+        {
+          "route": "dashboard-machines.index",
+          "label": "Dashboard macchine"
+        },
+        {
+          "route": "produzione.reparti.index",
+          "label": "Reparti"
+        },
+        {
+          "route": "produzione.macchine.index",
+          "label": "Macchine"
+        },
+        {
+          "route": "produzione.stati.index",
+          "label": "Stati macchina"
+        },
+        {
+          "route": "produzione.centri-di-lavoro.index",
+          "label": "Centri di lavoro"
+        },
+        {
+          "route": "produzione.calendari.index",
+          "label": "Calendari macchina"
+        },
+        {
+          "route": "produzione.statistiche.index",
+          "label": "Statistiche macchina"
+        }
+      ]
+    }
+  ],
+  "table_descriptions": {
+    "PRD_area": "Reparti produttivi e collegamento allo stabilimento.",
+    "PRD_work_center": "Centri di lavoro e collegamento al reparto.",
+    "PRD_work_unit": "Anagrafica delle macchine e scelta del calendario.",
+    "PRD_state": "Catalogo degli stati operativi delle macchine.",
+    "PRD_work_unit_schedule": "Calendari standard e specifici, con versioni storiche.",
+    "PRD_work_unit_state": "Storico degli intervalli di stato delle macchine."
+  },
+  "tables": [
+    "PRD_area",
+    "PRD_state",
+    "PRD_work_center",
+    "PRD_work_unit",
+    "PRD_work_unit_schedule",
+    "PRD_work_unit_state"
+  ]
+}

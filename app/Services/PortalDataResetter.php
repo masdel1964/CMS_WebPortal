@@ -54,6 +54,11 @@ class PortalDataResetter
                         MenuItem::query()->where('route_name', 'stampe.index')->update(['is_active' => false]);
                     }
                     UserGroup::syncSystemGroups();
+                    if ($purgeCustomStructure && Schema::hasTable('portal_modules')) {
+                        foreach (\App\Models\PortalModule::where('status', 'installed')->get() as $module) {
+                            app(\App\Services\Modules\ModuleManager::class)->syncMenus($module);
+                        }
+                    }
                 });
             } catch (Throwable $exception) {
                 foreach (array_reverse($staged) as [$original, $temporary]) {
@@ -108,22 +113,20 @@ class PortalDataResetter
     }
 
     // Ricrea aree e menu standard ed elimina gruppi e abilitazioni personalizzati.
-    private function restoreDefaultStructure(): void
+    public function restoreDefaultStructure(): void
     {
         $menus = [
             'dashboard' => ['Dashboard', false, [
                 'dashboard' => 'Panoramica', 'stampe.index' => 'Stampe',
-                'dashboard-machines.index' => 'Dashboard macchine',
                 'info.index' => 'Info',
             ]],
-            'amministrazione' => ['Amministrazione', true, [
+            'amministrazione' => ['Supervisor', true, [
                 'configurazione.index' => 'Configurazione', 'aree.index' => 'Aree',
                 'menu.index' => 'Menu', 'layout.index' => 'Layout', 'gruppi.index' => 'Gruppi',
                 'stabilimenti.index' => 'Stabilimenti', 'utenti.index' => 'Utenti',
                 'abilitazioni.index' => 'Abilitazioni', 'sessioni.index' => 'Sessioni',
                 'jobs.index' => 'Job di sistema', 'info-system.index' => 'Info system',
-            ]],
-            'manutenzione' => ['Manutenzione', true, [
+                'modules.index' => 'Moduli',
                 'attivita-pianificate.index' => 'Attività pianificate',
                 'log-sistema.index' => 'Log di sistema', 'stato-servizi.index' => 'Stato servizi',
                 'tabelle-sistema.index' => 'Tabelle di sistema',

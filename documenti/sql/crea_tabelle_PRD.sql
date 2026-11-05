@@ -1,5 +1,5 @@
 -- Schema Produzione del portale - PostgreSQL 16
--- Generato dalla struttura effettiva il 4 novembre 2026.
+-- Generato dalla struttura effettiva il 5 novembre 2026.
 -- Prerequisiti: tabella public.sites con id bigint PRIMARY KEY (o UNIQUE).
 -- Eseguire con un ruolo autorizzato a creare tabelle e l'estensione btree_gist.
 -- Le tabelle PRD_* devono essere assenti: non vengono eliminate o sovrascritte.
@@ -243,6 +243,9 @@ CREATE TABLE public."PRD_work_unit_state" (
     source_event_id uuid,
     created_at timestamp(0) with time zone,
     updated_at timestamp(0) with time zone,
+    year smallint GENERATED ALWAYS AS ((EXTRACT(year FROM (started_at AT TIME ZONE 'Europe/Rome'::text)))::smallint) STORED,
+    month smallint GENERATED ALWAYS AS ((EXTRACT(month FROM (started_at AT TIME ZONE 'Europe/Rome'::text)))::smallint) STORED,
+    week smallint GENERATED ALWAYS AS ((EXTRACT(week FROM (started_at AT TIME ZONE 'Europe/Rome'::text)))::smallint) STORED,
     CONSTRAINT prd_unit_state_dates_check CHECK (((ended_at IS NULL) OR (ended_at > started_at))),
     CONSTRAINT prd_unit_state_observation_check CHECK (((last_observed_at >= started_at) AND ((ended_at IS NULL) OR (last_observed_at <= ended_at)))),
     CONSTRAINT prd_unit_state_quality_check CHECK (((quality)::text = ANY ((ARRAY['DIRECT'::character varying, 'ESTIMATED'::character varying, 'MISSING'::character varying, 'SIMULATED'::character varying])::text[]))),

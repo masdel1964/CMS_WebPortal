@@ -18,12 +18,13 @@ function checkHistory(bool $condition, string $message): void
 
 checkHistory(! Schema::hasTable('PRD_work_unit_link'), 'tabella collegamenti rimossa');
 checkHistory(! Route::has('produzione.link-macchine.index') && ! Route::has('machine-configuration.index'), 'pagine configurazione rimosse');
-checkHistory(DB::table('PRD_work_unit_state')->where('is_simulated', true)->count() === 1000, '1000 record simulati');
+$originalCount = DB::table('PRD_work_unit_state')->count();
+checkHistory($originalCount > 0 && DB::table('PRD_work_unit_state')->where('is_simulated', true)->count() === $originalCount, 'storico simulato presente');
 checkHistory(! DB::table('PRD_work_unit_state')->where('is_simulated', true)->where(fn ($q) => $q->whereNull('ended_at')->orWhere('ended_at', '>=', now()))->exists(), 'simulazioni chiuse e nel passato');
 $overlaps = DB::selectOne('SELECT count(*) AS n FROM "PRD_work_unit_state" a JOIN "PRD_work_unit_state" b ON a.work_unit_id=b.work_unit_id AND a.id<b.id AND tstzrange(a.started_at,a.ended_at,\'[)\') && tstzrange(b.started_at,b.ended_at,\'[)\')');
 checkHistory((int) $overlaps->n === 0, 'nessun intervallo sovrapposto');
 $sample = (array) DB::table('PRD_work_unit_state')->first();
-unset($sample['id'], $sample['source_event_id']);
+unset($sample['id'], $sample['source_event_id'], $sample['year'], $sample['month'], $sample['week']);
 $checks = [
     ['sovrapposizione rifiutata', $sample, ['23P01']],
     ['macchina inesistente rifiutata', array_replace($sample, ['work_unit_id' => -999]), ['23503']],
@@ -64,7 +65,7 @@ $item = App\Models\MenuItem::with('section.groups')->where('route_name', 'produz
 $user = App\Models\User::whereHas('groups', fn ($q) => $q->whereIn('user_groups.id', $item->section->groups->pluck('id'))->where('user_groups.is_active', true))->firstOrFail();
 Illuminate\Support\Facades\Auth::setUser($user);
 $app['view']->share('errors', new Illuminate\Support\ViewErrorBag());
-$controller = $app->make(App\Http\Controllers\ProductionMasterController::class);
+$controller = $app->make(PortalModules\Produzione\Http\Controllers\ProductionMasterController::class);
 DB::beginTransaction();
 try {
     DB::table('PRD_work_unit')->where('id', $sample['work_unit_id'])->update(['is_connected' => false]);
@@ -82,4 +83,4 @@ try {
 } finally {
     DB::rollBack();
 }
-checkHistory(DB::table('PRD_work_unit_state')->count() === 1000, 'nessun dato di prova residuo');
+checkHistory(DB::table('PRD_work_unit_state')->count() === $originalCount, 'nessun dato di prova residuo');

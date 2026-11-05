@@ -66,7 +66,7 @@
                     return ! $section->is_admin_only || $hasAdminMenuGroup;
                 })
                 ->sortBy(function ($section) {
-                    $systemPriority = ["dashboard" => 1, "amministrazione" => 2, "manutenzione" => 3];
+                    $systemPriority = ["dashboard" => 1, "amministrazione" => 2];
 
                     return [$section->isSystem() ? 0 : 1, $systemPriority[$section->key] ?? 100, $section->sort_order];
                 })
@@ -103,8 +103,8 @@
 
             if ($hasAdminMenuGroup ?? false) {
                 $menuSections["amministrazione"] = [
-                    "label" => "Amministrazione",
-                    "active" => request()->routeIs("configurazione.*") || request()->routeIs("stabilimenti.*") || request()->routeIs("utenti.*") || request()->routeIs("gruppi.*") || request()->routeIs("aree.*") || request()->routeIs("menu.*") || request()->routeIs("layout.*") || request()->routeIs("abilitazioni.*") || request()->routeIs("sessioni.*") || request()->routeIs("log-sistema.*") || request()->routeIs("jobs.*") || request()->routeIs("info-system.*"),
+                    "label" => "Supervisor",
+                    "active" => request()->routeIs("configurazione.*") || request()->routeIs("stabilimenti.*") || request()->routeIs("utenti.*") || request()->routeIs("gruppi.*") || request()->routeIs("aree.*") || request()->routeIs("menu.*") || request()->routeIs("layout.*") || request()->routeIs("abilitazioni.*") || request()->routeIs("sessioni.*") || request()->routeIs("log-sistema.*") || request()->routeIs("jobs.*") || request()->routeIs("info-system.*") || request()->routeIs("attivita-pianificate.*") || request()->routeIs("stato-servizi.*") || request()->routeIs("tabelle-sistema.*") || request()->routeIs("modules.*"),
                     "items" => [
                         ["label" => "Configurazione", "href" => route("configurazione.index"), "active" => request()->routeIs("configurazione.*")],
                         ["label" => "Aree", "href" => route("aree.index"), "active" => request()->routeIs("aree.*")],
@@ -115,9 +115,13 @@
                         ["label" => "Utenti", "href" => route("utenti.index"), "active" => request()->routeIs("utenti.*")],
                         ["label" => "Abilitazioni", "href" => route("abilitazioni.index"), "active" => request()->routeIs("abilitazioni.*")],
                         ["label" => "Sessioni", "href" => route("sessioni.index"), "active" => request()->routeIs("sessioni.*")],
-                        ["label" => "Log di sistema", "href" => route("log-sistema.index"), "active" => request()->routeIs("log-sistema.*")],
                         ["label" => "Job di sistema", "href" => route("jobs.index"), "active" => request()->routeIs("jobs.*")],
                         ["label" => "Info system", "href" => route("info-system.index"), "active" => request()->routeIs("info-system.*")],
+                        ["label" => "Attività pianificate", "href" => route("attivita-pianificate.index"), "active" => request()->routeIs("attivita-pianificate.*")],
+                        ["label" => "Log di sistema", "href" => route("log-sistema.index"), "active" => request()->routeIs("log-sistema.*")],
+                        ["label" => "Stato servizi", "href" => route("stato-servizi.index"), "active" => request()->routeIs("stato-servizi.*")],
+                        ["label" => "Tabelle di sistema", "href" => route("tabelle-sistema.index"), "active" => request()->routeIs("tabelle-sistema.*")],
+                        ["label" => "Moduli", "href" => route("modules.index"), "active" => request()->routeIs("modules.*")],
                     ],
                 ];
 

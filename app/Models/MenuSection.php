@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 
 class MenuSection extends Model
 {
+    // "amministrazione" resta la chiave tecnica dell’area visualizzata come Supervisor.
     public const SYSTEM_KEYS = [
         "dashboard",
         "amministrazione",
@@ -22,6 +23,7 @@ class MenuSection extends Model
         "is_admin_only",
         "is_active",
         "is_system",
+        "module_id",
     ];
 
     protected $casts = [
@@ -30,6 +32,11 @@ class MenuSection extends Model
         "is_active" => "boolean",
         "is_system" => "boolean",
     ];
+
+    public function module(): \Illuminate\Database\Eloquent\Relations\BelongsTo
+    {
+        return $this->belongsTo(PortalModule::class, 'module_id');
+    }
 
     // Carica le voci dell’area nell’ordine di visualizzazione.
     public function items(): HasMany
@@ -46,7 +53,11 @@ class MenuSection extends Model
     // Limita la ricerca ai record abilitati.
     public function scopeActive(Builder $query): Builder
     {
-        return $query->where("is_active", true);
+        $query->where('is_active', true);
+        if (\Illuminate\Support\Facades\Schema::hasTable('portal_modules')) {
+            $query->where(fn ($q) => $q->whereNull('module_id')->orWhereHas('module', fn ($m) => $m->where('is_active', true)->where('status', 'installed')->whereIn('code', array_keys(app(\App\Services\Modules\ModuleCatalog::class)->all()))));
+        }
+        return $query;
     }
 
     // Ordina i record secondo i criteri di visualizzazione.
@@ -59,7 +70,7 @@ class MenuSection extends Model
     public function moveToPosition(int $position): void
     {
         DB::transaction(function () use ($position) {
-            $systemPriority = ["dashboard" => 1, "amministrazione" => 2, "manutenzione" => 3];
+            $systemPriority = ["dashboard" => 1, "amministrazione" => 2];
             $sections = self::query()->ordered()->get();
             $systemSections = $sections
                 ->filter(fn (self $section) => $section->isSystem())

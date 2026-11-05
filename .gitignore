@@ -32,3 +32,6 @@ __pycache__/
 
 # Dati operativi: sono versionati solo i segnaposto aggiunti esplicitamente.
 /storage/
+
+# Risorse pubbliche generate dai pacchetti dei moduli.
+/public/modules/

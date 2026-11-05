@@ -1,0 +1,11 @@
+<?php
+
+// Procedura CLI dedicata; installazione e aggiornamenti non passano dallo scheduler.
+if (PHP_SAPI !== 'cli') { http_response_code(403); exit; }
+$root = dirname(__DIR__);
+require $root.'/vendor/autoload.php';
+$app = require $root.'/bootstrap/app.php';
+$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+$exit = Illuminate\Support\Facades\Artisan::call('portal:base', ['operation' => 'install']);
+echo Illuminate\Support\Facades\Artisan::output();
+exit($exit);

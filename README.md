@@ -3,6 +3,7 @@
 Documentazione del codice attuale:
 
 - [Descrizione generale e manutenzione](DESCRIZIONE_PORTALE.md)
+- [Base, moduli e ritorno al checkpoint](documenti/MODULI.md)
 - [Modulo Produzione: portale, base dati e integrazioni](documenti/PRODUZIONE.md)
 - [Installazione e aggiornamento](INSTALLAZIONE_PORTALE.md)
 - [Acquisizione macchine esterna](documenti/ACQUISIZIONE_MACCHINE.md)

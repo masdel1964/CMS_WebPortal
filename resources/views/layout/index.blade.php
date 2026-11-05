@@ -65,7 +65,7 @@
             <div class="menu-section-heading"><div><h2>Anteprima</h2><p>Le modifiche sono visibili qui prima del salvataggio.</p></div></div>
             <div class="layout-preview" id="layout-preview" data-navigation="{{ old("navigation", $layout["navigation"]) }}">
                 <div class="layout-preview-header">Portale Aziendale</div>
-                <div class="layout-preview-navigation"><span class="active">Dashboard</span><span>Amministrazione</span><span>Manutenzione</span></div>
+                <div class="layout-preview-navigation"><span class="active">Dashboard</span><span>Supervisor</span></div>
                 <div class="layout-preview-body">
                     <aside><strong>Dashboard</strong><span class="active">Panoramica</span><span>Stampe</span></aside>
                     <main><h3>Contenuto della pagina</h3><p>Anteprima del tema selezionato.</p><button type="button">Azione</button></main>

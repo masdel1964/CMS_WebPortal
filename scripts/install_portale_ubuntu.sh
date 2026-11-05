@@ -239,8 +239,7 @@ PYENV
     (cd "$INSTALL_DIR" && as_deploy composer install --no-dev --no-scripts --prefer-dist --optimize-autoloader --no-interaction)
     (cd "$INSTALL_DIR" && as_deploy composer check-platform-reqs --no-dev)
     artisan key:generate --force
-    artisan migrate --force
-    artisan db:seed --class=ProductionStateSeeder --force
+    artisan portal:base install
     artisan package:discover
     cat > "$WORK/initialize.php" <<'PHPINIT'
 <?php
@@ -250,13 +249,8 @@ $app=require $root.'/bootstrap/app.php';$app->make(Illuminate\Contracts\Console\
 $updated=Illuminate\Support\Facades\DB::table('users')->where('name',App\Models\User::SUPERVISOR_NAME)->update(['password'=>Illuminate\Support\Facades\Hash::make($secrets['admin_password']),'is_active'=>true,'updated_at'=>now()]);
 if($updated!==1)throw new RuntimeException('Account supervisor iniziale non trovato');
 App\Models\AppSetting::setValue(App\Models\AppSetting::ORGANIZATION_NAME_KEY,$secrets['app_name']);
-$id=Illuminate\Support\Facades\DB::table('menu_sections')->where('key','dashboard')->value('id');
-if(!$id)throw new RuntimeException('Area dashboard iniziale non trovata');
-foreach(['dashboard-machines.index'=>['Dashboard macchine',30]] as $route=>[$label,$order]){
- Illuminate\Support\Facades\DB::table('menu_items')->updateOrInsert(['menu_section_id'=>$id,'route_name'=>$route],['label'=>$label,'url'=>'#','sort_order'=>$order,'is_active'=>true,'created_at'=>now(),'updated_at'=>now()]);
-}
 App\Models\UserGroup::syncSystemGroups();
-echo "Account supervisor e menu macchine inizializzati.\n";
+echo "Account supervisor e menu base inizializzati.\n";
 PHPINIT
     chmod 644 "$WORK/initialize.php"
     as_deploy php "$WORK/initialize.php" "$INSTALL_DIR" "$WORK/secrets.json"
@@ -273,6 +267,7 @@ set_permissions() {
     find "$INSTALL_DIR" -type f -exec chmod u+rw,go+r {} +
     chmod 0755 "$INSTALL_DIR/artisan"
     chmod 0640 "$INSTALL_DIR/.env"
+    install -d -m 2775 -o "$DEPLOY_USER" -g www-data "$INSTALL_DIR/public/modules"
     chmod 0700 "$INSTALL_DIR/.git"
     chown -R www-data:www-data "$INSTALL_DIR/storage" "$INSTALL_DIR/bootstrap/cache"
     find "$INSTALL_DIR/storage" "$INSTALL_DIR/bootstrap/cache" -type d -exec chmod 2770 {} +

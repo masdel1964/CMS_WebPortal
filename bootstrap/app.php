@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->alias([
             "admin" => AdminOnly::class,
+            "module" => \App\Http\Middleware\EnsureModuleActive::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

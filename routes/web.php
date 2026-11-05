@@ -106,7 +106,7 @@ Route::get("/dashboard", function () {
 // Richiede una sessione autenticata per le funzioni del portale.
 Route::middleware("auth")->group(function () {
     require __DIR__."/prints.php";
-    require __DIR__."/production.php";
+    require __DIR__."/modules.php";
 
     // Mostra il monitoraggio delle macchine.
     Route::get("/dashboard-machines", [MachineDashboardController::class, "index"])
@@ -806,10 +806,18 @@ Route::middleware("auth")->group(function () {
             return $query;
         };
 
+        // Registro e versioni dei moduli, riservati alle stesse abilitazioni Supervisor.
+        Route::get('/moduli', [\App\Http\Controllers\ModuleController::class, 'index'])->name('modules.index');
+        Route::post('/moduli/{code}', [\App\Http\Controllers\ModuleController::class, 'action'])->where('code', '[a-z][a-z0-9_]*')->name('modules.action');
+
         // Mostra la struttura e la consistenza delle tabelle applicative.
         Route::get("/tabelle-sistema", function () {
             $schemaBuilder = DB::connection()->getSchemaBuilder();
             $descriptions = [
+                "portal_modules" => "Registro, versione e stato dei moduli tematici.",
+                "portal_module_updates" => "Storico delle operazioni e dei backup dei moduli.",
+                "portal_module_migrations" => "Migrazioni applicate ai singoli moduli, separate da quelle della base.",
+                "sites" => "Anagrafica condivisa degli stabilimenti, utilizzata dagli utenti e dalle aree del portale.",
                 "app_settings" => "Parametri di configurazione del portale.",
                 "cache" => "Cache applicativa Laravel.",
                 "cache_locks" => "Lock temporanei della cache e dello scheduler.",
@@ -829,11 +837,16 @@ Route::middleware("auth")->group(function () {
                 "users" => "Utenti locali e LDAP registrati nel portale.",
             ];
 
+            $modules = \App\Models\PortalModule::whereNotNull('version')->orderBy('name')->get();
+            $packages = app(\App\Services\Modules\ModuleCatalog::class)->all();
+            foreach ($packages as $package) $descriptions = array_merge($descriptions, $package['table_descriptions'] ?? []);
+
             $systemTables = collect($schemaBuilder->getTables())
-                ->map(function (array $table) use ($schemaBuilder, $descriptions) {
+                ->map(function (array $table) use ($schemaBuilder, $descriptions, $modules) {
                     $name = $table["name"];
                     $schema = $table["schema"] ?? "";
                     $qualifiedName = $schema ? $schema.".".$name : $name;
+                    $module = $modules->first(fn ($module) => str_starts_with($name, $module->table_prefix));
 
                     return [
                         "name" => $name,
@@ -841,14 +854,24 @@ Route::middleware("auth")->group(function () {
                         "columns" => count($schemaBuilder->getColumns($qualifiedName)),
                         "records" => DB::table($qualifiedName)->count(),
                         "description" => $descriptions[$name] ?? "Tabella tecnica utilizzata dal portale.",
+                        "group" => $module ? "module:".$module->code : "portale",
                     ];
                 })
-                ->sortBy(["schema", "name"])
+                ->sortBy([["schema", "asc"], ["name", "asc"]])
                 ->values();
 
             $databaseName = (string) config("database.connections.".config("database.default").".database", config("database.default"));
 
-            return view("tabelle-sistema.index", compact("systemTables", "databaseName"));
+            $tableGroups = [
+                ["title" => "Funzionamento del portale", "description" => "Utenti, autorizzazioni, menu, configurazione, servizi tecnici e anagrafiche condivise.", "tables" => $systemTables->where("group", "portale")],
+            ];
+
+            foreach ($modules as $module) $tableGroups[] = [
+                'title' => 'Area '.$module->name, 'description' => 'Tabelle del modulo '.$module->name.' ('.$module->table_prefix.'*).',
+                'tables' => $systemTables->where('group', 'module:'.$module->code),
+            ];
+
+            return view("tabelle-sistema.index", compact("systemTables", "tableGroups", "databaseName"));
         })->name("tabelle-sistema.index");
 
         // Mostra il registro degli eventi con i filtri richiesti.
@@ -902,7 +925,7 @@ Route::middleware("auth")->group(function () {
             SystemLogWriter::log("deleted", "system_logs_cleared", "Pulizia log di sistema: eliminati ".$deleted." eventi.", null, [
                 "table_name" => "system_logs",
                 "deleted_count" => $deleted,
-                "menu_area" => "Amministrazione",
+                "menu_area" => "Supervisor",
                 "menu_item" => "Log di sistema",
             ]);
 
@@ -1453,6 +1476,9 @@ Route::middleware("auth")->group(function () {
 
         // Aggiorna l’area di navigazione selezionata.
         Route::patch("/menu/sezioni/{menuSection}", function (Request $request, MenuSection $menuSection) {
+            if ($menuSection->module_id && $request->input('key') !== $menuSection->key) {
+                return back()->withErrors(['menu' => 'La chiave di un’area appartenente a un modulo è gestita dal pacchetto.']);
+            }
             if ($menuSection->isSystem()) {
                 return back()->withErrors(["menu" => "Le aree di sistema non possono essere modificate."]);
             }
@@ -1485,6 +1511,9 @@ Route::middleware("auth")->group(function () {
 
         // Elimina l’area di navigazione selezionata.
         Route::delete("/menu/sezioni/{menuSection}", function (MenuSection $menuSection) {
+            if ($menuSection->module_id) {
+                return back()->withErrors(['menu' => 'L’area appartiene a un modulo. Disabilitare il modulo dalla pagina Moduli per conservarne i dati.']);
+            }
             if ($menuSection->isSystem()) {
                 return back()->withErrors(["menu" => "Le aree di sistema non possono essere eliminate."]);
             }

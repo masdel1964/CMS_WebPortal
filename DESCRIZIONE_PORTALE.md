@@ -1,125 +1,122 @@
 # Portale aziendale
 
-Stato verificato sul codice e sul database al **29 ottobre 2026**.
+Stato verificato al **5 novembre 2026**. Applicazione Laravel 11, PHP 8.2+,
+PostgreSQL. L’interfaccia usa Blade, CSS e JavaScript pubblici senza compilazione frontend.
 
-## Funzioni operative
+## Funzioni attuali
 
-Il portale Laravel gestisce autenticazione locale/LDAP, utenti, gruppi, abilitazioni,
-menu, stabilimenti, anagrafiche Produzione, configurazioni aziendali, stampe PDF,
-sessioni, audit e manutenzione. PHP 8.2+ e PostgreSQL sono le dipendenze applicative
-principali. Le pagine Blade usano CSS e JavaScript pubblici senza compilazione npm/Vite.
+- **Dashboard:** panoramica, informazioni e stampe PDF quando abilitate.
+- **Supervisor:** configurazione, moduli, aree, menu, layout, gruppi, stabilimenti, utenti,
+  abilitazioni, sessioni, job, informazioni di sistema, attività pianificate,
+  log, stato servizi e tabelle del database.
+- **Produzione:** dashboard macchine, reparti, macchine, stati, centri di lavoro,
+  calendari e statistiche macchina.
+- Autenticazione locale/LDAP, registrazione, recupero password, verifica email e profilo.
+- Consultazione del database secondario tramite il collegamento in Configurazione.
 
-Apache deve pubblicare soltanto `public/`. `.env`, `runtime/`, `storage/` e gli
-archivi privati non devono essere accessibili dal web o inclusi nel repository.
+L’area Supervisor conserva la chiave tecnica `amministrazione`. Le funzioni
+amministrative richiedono il middleware `admin`; le pagine gestionali Produzione
+verificano anche voce, area e gruppi abilitati. Le voci mantengono la propria rotta
+quando rinominate o riordinate. Il ripristino predefinito ricrea Dashboard, Supervisor e i menu dei moduli installati;
+non cancella le tabelle tematiche.
+
+Tabelle di sistema distingue **Funzionamento del portale** e **Area Produzione**.
+`sites` resta un’anagrafica condivisa fra utenti e produzione.
+
+## Acquisizione e visualizzazione delle macchine
+
+Il servizio systemd utente **`machine-acquisition.service`**, eseguito da `master`,
+risiede in `/home/master/machine-acquisition/`. Interroga le macchine ogni 30 secondi
+nominali, pubblicando atomicamente:
+
+`/var/www/portale/runtime/opcua/machine_status_normalized.json`
+
+Laravel non avvia lo scanner e non gestisce i parametri di connessione. Il servizio
+resta attivo anche senza login, con riavvio automatico in caso di errore.
+La gestione va mantenuta fino a esplicita richiesta di dismissione.
+
+Le pagine `/dashboard-machines` e `/stato-macchine`, con i relativi endpoint JSON,
+leggono questo snapshot. Il refresh del browser è indipendente dalla scansione.
+Il database storico e le statistiche non alimentano le pagine dello stato dinamico.
+Dettagli: [Acquisizione macchine](documenti/ACQUISIZIONE_MACCHINE.md).
 
 ## Produzione
 
-La descrizione completa di pagine, filtri, autorizzazioni, tabelle, vincoli ed esempi
-SQL si trova in [documenti/PRODUZIONE.md](documenti/PRODUZIONE.md).
+Le sei tabelle `PRD_*` gestiscono anagrafiche, catalogo stati, calendari e storico.
+La macchina appartiene a un reparto; il centro di lavoro è facoltativo e deve
+appartenere allo stesso reparto. `is_connected` è una classificazione anagrafica,
+non uno stato di connessione in tempo reale.
 
-Laravel gestisce le anagrafiche di tutte le macchine. Non gestisce parametri,
-credenziali o esecuzione dei programmi di acquisizione. Non esistono pagine attive
-Link macchine, Configurazione macchine o Simulazione collegamenti.
+Il calendario standard o specifico è scelto nell’anagrafica. Ogni salvataggio crea
+una nuova versione subito attiva e conserva le precedenti, anche nello stesso giorno.
 
-Le dashboard continuano a leggere lo snapshot JSON già disponibile. Lo storico
-`PRD_work_unit_state` è un archivio separato: contiene 1000 intervalli simulati,
-non è ancora alimentato da un agent e non è ancora la sorgente delle dashboard.
-Non è stata aggiunta una pagina di consultazione dello storico.
+Statistiche macchina si apre senza selezione e con indicatori azzerati. Le tendine
+dipendono dallo storico: macchina → anni; anno → mesi o settimane; anno e mese →
+giorni. Sono ammesse solo le combinazioni anno, anno+mese, anno+settimana,
+anno+mese+giorno. L’anno è riepilogato per mese; resta il dettaglio giornaliero.
+Il calcolo applica la versione attiva del calendario scelto nella macchina.
 
-## Struttura del codice
+Lo storico contiene **51.060 intervalli simulati**, dal 01/01/2025 al 05/11/2026
+alle 10:13 Europe/Rome, per dieci macchine collegate. Non è alimentato in tempo
+reale. Il cruscotto SQL filtra ancora `is_simulated=true`, pur senza etichette di
+simulazione nell’interfaccia. OEE completo, quantità, scarti e articolo/OdP non
+sono implementati. Vedere [Modulo Produzione](documenti/PRODUZIONE.md).
+
+## Organizzazione del codice
 
 | Percorso | Responsabilità |
 |---|---|
-| `app/Http/Controllers` | Richieste web, autenticazione, sedi, anagrafiche e dashboard |
-| `app/Models` | Utenti, gruppi, menu, impostazioni, sedi, stampe e log |
-| `app/Services` | LDAP, PDF, audit, pulizia sessioni e ripristino |
-| `app/Jobs` | Generazione delle stampe PDF |
-| `routes/web.php`, `auth.php`, `prints.php`, `production.php` | Pagine e operazioni del portale |
-| `routes/console.php` | Pianificazione pulizia sessioni e lavorazione code |
-| `database/migrations` | Evoluzione dello schema, incluse le migrazioni storiche |
-| `database/seeders` | Catalogo stati e simulazione esplicita dello storico |
-| `resources/views`, `public/css`, `public/js` | Interfaccia e asset effettivamente utilizzati |
-| `scripts` | Installazione e verifiche del codice attuale |
-| `documenti` | Documentazione del modulo Produzione |
-| `runtime/opcua/machine_status_normalized.json` | Snapshot letto dalle dashboard |
+| `app/Http/Controllers` | Base, autenticazione, gestione moduli e lettura snapshot |
+| `modules/produzione` | Controller, calcoli, viste, risorse, migrazioni e seeders Produzione |
+| `app/Models` | Utenti, gruppi, menu, sedi, impostazioni, stampe e audit |
+| `app/Services` | LDAP, PDF, audit, sessioni, ripristino e calcoli statistici |
+| `app/Jobs/GeneratePrintPdf.php` | Generazione PDF in coda |
+| `routes/web.php`, `auth.php`, `prints.php`, `modules.php` | Rotte base e caricamento dei pacchetti |
+| `routes/console.php` | Pulizia sessioni e lavorazione delle code |
+| `database/migrations` | Evoluzione completa dello schema, necessaria anche per nuove installazioni |
+| `modules/*/database/seeders` | Dati iniziali e generazione esplicita dei dataset dei moduli |
+| `resources/views`, `public/css`, `public/js` | Pagine e asset in uso |
+| `scripts` | Installazione e verifiche delle funzionalità attuali |
+| `documenti` | Documentazione Produzione, acquisizione e SQL di creazione |
 
-## Configurazione
+## Configurazione e manutenzione
 
-- `.env` e `config/*.php`: ambiente, database, servizi e percorsi locali.
-- `app_settings`: autenticazione, sessioni, organizzazione, SMTP, dashboard,
-  stampe, layout, versione e database di scambio.
-- `config/machines.php`: soltanto percorso dello snapshot e refresh del browser.
-- `MACHINES_STATUS_FILE` e `MACHINES_REFRESH_SECONDS`: override del percorso e
-  della frequenza di consultazione. Non avviano interrogazioni delle macchine.
+Apache deve pubblicare soltanto `public/`. `.env`, `runtime/` e `storage/` sono
+privati. Le credenziali del database principale sono in `.env`; impostazioni
+applicative e database di scambio sono gestiti in `app_settings`.
+`config/machines.php` contiene solo percorso dello snapshot e refresh browser,
+con override `MACHINES_STATUS_FILE` e `MACHINES_REFRESH_SECONDS`.
 
-Le costanti storiche del polling ancora presenti in `AppSetting` servono solo alle
-vecchie migrazioni; metodi operativi, valori nel database e pianificazione sono rimossi.
+Lo scheduler Laravel esegue soltanto pulizia delle sessioni e lavorazione delle
+code `prints,default`; il worker installato gestisce le stampe. Il controllo `/up`
+non certifica la freschezza dello snapshot o la raggiungibilità delle macchine.
 
-## Autorizzazioni e menu
-
-L'account riservato è `supervisor`. Le funzioni amministrative usano il middleware
-`admin`; le pagine Produzione verificano voce attiva, area attiva e appartenenza
-ad almeno un gruppo abilitato all'area. I collegamenti delle pagine vengono
-conservati quando si rinomina o riordina una voce di menu.
-
-## Operazioni e manutenzione
-
-Lo scheduler esegue pulizia delle sessioni ed elaborazione delle code `prints,default`.
-Non esiste una scansione macchine Laravel. Il servizio queue già installato può
-continuare a produrre stampe. `/up` verifica l'avvio dell'applicazione, non la
-freschezza dello snapshot o lo stato delle macchine.
+Dopo un aggiornamento del codice:
 
 ```bash
-php artisan migrate --force
+php scripts/update_base.php
 php artisan config:cache
 php artisan route:cache
 php artisan view:cache
 php artisan queue:restart
 ```
 
-Usare il restart dei worker quando il codice o la configurazione cambiano.
-I log Laravel sono in `storage/logs`. Il ripristino amministrativo conserva
-anagrafiche e storico Produzione; l'opzione che elimina la struttura personalizzata
-può rimuovere anche l'area Produzione dal menu, senza cancellarne le tabelle.
-
-## Pulizia e compatibilità
-
-Sono rimossi dal codice operativo il vecchio scanner integrato, il comando di
-importazione iniziale da JSON, i riferimenti al polling e i metadati frontend non
-utilizzati. Le precedenti proposte documentali non descrivono più l'architettura.
-Le cartelle obsolete, gli archivi della precedente pulizia e il backup della
-tabella collegamenti dismessa sono stati eliminati dal portale.
-I file necessari all’acquisizione sono in `/home/master/machine-acquisition/`.
-Lo snapshot
-`runtime/opcua/machine_status_normalized.json` rimane nella posizione originale
-per la visualizzazione. Dal 30 ottobre 2026 lo scanner storico è ripristinato
-come servizio esterno `machine-acquisition.service` dell’utente `master`, con
-periodo nominale di 30 secondi. Script, configurazione e dipendenze operative sono
-in `/home/master/machine-acquisition/`; Laravel non li avvia e non li configura.
-Il servizio aggiorna solo lo snapshot e non alimenta lo storico nel database.
-Istruzioni: `documenti/ACQUISIZIONE_MACCHINE.md`.
-
-Le migrazioni già applicate sono conservate: quelle che citano componenti rimossi
-rappresentano l'evoluzione storica, non funzionalità ancora attive.
+Conservare `APP_KEY`, database, storage e snapshot nei backup. Mantenere tutte le
+migrazioni registrate, anche quelle relative a funzioni successivamente rimosse.
+Le tre costanti storiche di polling in `AppSetting` sono necessarie esclusivamente
+alle vecchie migrazioni e non attivano scansioni. I log applicativi restano in
+`storage/logs`. Installazione e verifiche: [guida](INSTALLAZIONE_PORTALE.md).
 
 
-## Calendari di disponibilità
+## Versioni e moduli tematici
 
-Dal 3 novembre 2026 Produzione comprende la pagina **Calendari macchina**
-(`/produzione/calendari`). Il calendario standard iniziale è di 24 ore dal lunedì
-al venerdì e zero nel fine settimana. Dal 4 novembre 2026 ogni salvataggio attiva subito una nuova versione,
-conservando le precedenti anche quando modificate nello stesso giorno.
-Soltanto l’ultima versione è attiva per ciascun calendario. Sono gestibili anche calendari specifici;
-l’anagrafica macchina permette di scegliere standard o specifico mediante
-`use_standard_schedule`. I calendari non modificano l’acquisizione esterna e non
-introducono automaticamente nuovi indicatori statistici.
+La base ha versione 1.0.0 e comprende Dashboard e Supervisor. La voce **Moduli**
+mostra pacchetti locali, versioni, stato e storico delle operazioni. Produzione è
+installato alla versione 1.0.0 con tutte le sue anagrafiche e i dati preesistenti.
+Registro: `portal_modules`, `portal_module_updates`, `portal_module_migrations`.
+Il collegamento `menu_sections.module_id` separa le aree tematiche da quelle base.
 
-
-## Statistiche Produzione
-
-La voce **Statistiche** analizza lo storico simulato per singola macchina con
-filtri per stabilimento, reparto e periodo, indicatori di utilizzo e copertura,
-grafici giornalieri, ripartizione degli stati e timeline. Il calendario viene selezionato automaticamente dall’anagrafica macchina:
-si applica la sua versione attiva a tutto il periodo, senza selettori aggiuntivi
-né riferimenti ai dati simulati nell’interfaccia. Dati mancanti e sconosciuti sono
-separati. Acquisizione esterna e pagine dello stato dinamico restano indipendenti.
+Disabilitare un modulo conserva i dati e blocca menu e URL gestionali; lo scanner
+e le pagine dinamiche restano indipendenti. Installazione base e modulo usano
+script distinti. Backup prima delle operazioni SQL e checkpoint completo precedente
+alla modularizzazione sono descritti in [Base e moduli](documenti/MODULI.md).
