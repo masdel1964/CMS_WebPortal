@@ -38,7 +38,7 @@ La gestione va mantenuta fino a esplicita richiesta di dismissione.
 Le pagine `/dashboard-machines` e `/stato-macchine`, con i relativi endpoint JSON,
 leggono questo snapshot. Il refresh del browser è indipendente dalla scansione.
 Il database storico e le statistiche non alimentano le pagine dello stato dinamico.
-Dettagli: [Acquisizione macchine](documenti/ACQUISIZIONE_MACCHINE.md).
+Dettagli: [Acquisizione macchine](ACQUISIZIONE_MACCHINE.md).
 
 ## Produzione
 
@@ -60,7 +60,7 @@ Lo storico contiene **51.060 intervalli simulati**, dal 01/01/2025 al 05/11/2026
 alle 10:13 Europe/Rome, per dieci macchine collegate. Non è alimentato in tempo
 reale. Il cruscotto SQL filtra ancora `is_simulated=true`, pur senza etichette di
 simulazione nell’interfaccia. OEE completo, quantità, scarti e articolo/OdP non
-sono implementati. Vedere [Modulo Produzione](documenti/PRODUZIONE.md).
+sono implementati. Vedere [Modulo Produzione](PRODUZIONE.md).
 
 ## Organizzazione del codice
 
@@ -119,4 +119,4 @@ Il collegamento `menu_sections.module_id` separa le aree tematiche da quelle bas
 Disabilitare un modulo conserva i dati e blocca menu e URL gestionali; lo scanner
 e le pagine dinamiche restano indipendenti. Installazione base e modulo usano
 script distinti. Backup prima delle operazioni SQL e checkpoint completo precedente
-alla modularizzazione sono descritti in [Base e moduli](documenti/MODULI.md).
+alla modularizzazione sono descritti in [Base e moduli](MODULI.md).

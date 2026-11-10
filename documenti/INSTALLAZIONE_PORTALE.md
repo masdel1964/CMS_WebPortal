@@ -1,7 +1,7 @@
 # Installazione e aggiornamento del portale
 
 Aggiornato al 5 novembre 2026. Il portale configura anagrafiche e visualizza dati;
-l'acquisizione delle macchine è esterna. Vedere [documentazione Produzione](documenti/PRODUZIONE.md).
+l'acquisizione delle macchine è esterna. Vedere [documentazione Produzione](PRODUZIONE.md).
 
 ## Nuovo server
 
@@ -132,4 +132,4 @@ php modules/produzione/scripts/update.php
 La base installa e aggiorna soltanto le sue migrazioni. Non avviare una nuova
 installazione modulare con il vecchio comando generico migrate, che conserva le
 migrazioni di compatibilità precedenti alla separazione.
-Dettagli e ripristino: [Base e moduli](documenti/MODULI.md).
+Dettagli e ripristino: [Base e moduli](MODULI.md).

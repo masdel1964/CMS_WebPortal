@@ -21,5 +21,5 @@ stati e calendario standard, non anagrafiche o dati simulati. Gli aggiornamenti
 richiedono una versione successiva nel manifesto e conservano i dati.
 
 La scansione esterna e le pagine dello stato dinamico non sono gestite dal modulo.
-Documentazione: [Produzione](../../documenti/PRODUZIONE.md) e
-[Base e moduli](../../documenti/MODULI.md).
+Documentazione: [Produzione](PRODUZIONE.md) e
+[Base e moduli](MODULI.md).
