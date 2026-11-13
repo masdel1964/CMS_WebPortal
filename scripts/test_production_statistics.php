@@ -49,35 +49,44 @@ try {
     $from = CarbonImmutable::parse('2026-10-19 00:00:00', 'Europe/Rome');
     $until = $from->addDays(2);
     $states = DB::table('PRD_state')->pluck('id', 'code');
-    $add = function ($code, $start, $end, $observed, $simulated = true) use ($machine, $states) {
+    $add = function ($code, $start, $end, $observed, $simulated = true, $quality = null) use ($machine, $states) {
         DB::table('PRD_work_unit_state')->insert([
             'work_unit_id' => $machine->id, 'area_id' => $machine->area_id, 'state_id' => $states[$code],
             'started_at' => $start, 'ended_at' => $end, 'last_observed_at' => $observed,
-            'source' => $simulated ? 'SIMULATION' : 'DRIVER', 'quality' => $simulated ? 'SIMULATED' : 'DIRECT', 'is_simulated' => $simulated,
+            'source' => $simulated ? 'SIMULATION' : 'DRIVER', 'quality' => $quality ?? ($simulated ? 'SIMULATED' : 'DIRECT'), 'is_simulated' => $simulated,
         ]);
     };
     $add('RUNNING', $from->subHour(), $from->addHour(), $from->addHour());
     $add('IDLE', $from->addHour(), $from->addHours(2), $from->addHours(2));
     $add('UNKNOWN', $from->addHours(2), $from->addHours(3), $from->addHours(3));
     $add('RUNNING', $from->addDay(), $from->addDay()->addHours(2), $from->addDay()->addHours(2));
-    $add('FAULT', $from->addDay()->addHours(2), null, $from->addDay()->addHours(3));
+    $add('FAULT', $from->addDay()->addHours(2), $from->addDay()->addHours(3), $from->addDay()->addHours(3));
     $add('RUNNING', $from->addHours(10), $from->addHours(11), $from->addHours(11), false);
     foreach (range(1, 7) as $day) {
         DB::table('PRD_work_unit_schedule')->insert(['use_standard_schedule' => true, 'weekday' => $day, 'available_hours' => $day === 2 ? 0 : 24, 'valid_from' => $until->addDay()]);
     }
+    $add('RUNNING', $from->addHours(12), $from->addHours(13), $from->addHours(12), false, 'MISSING');
+    $add('IDLE', $from->addDays(3), $from->addDays(4), $from->addDays(3), false, 'MISSING');
     $result = $service->calculate($machine, $from, $until);
-    verifyStatistics($result['observed'] === 6.0 && $result['running'] === 3.0, 'durate ritagliate e dati reali esclusi');
-    verifyStatistics($result['days']['2026-10-19']['running'] === 1.0 && $result['days']['2026-10-20']['running'] === 2.0, 'intervalli ripartiti alle mezzanotti');
-    verifyStatistics($result['unknown'] === 1.0 && $result['missing'] === 42.0, 'sconosciuto e assenza dati distinti');
-    verifyStatistics($result['coverage'] === 12.5 && $result['available'] === 24.0 && $result['utilization'] === 12.5, 'copertura e utilizzo calcolati sul denominatore corretto');
-    verifyStatistics($result['meanRun'] === 1.5 && $result['runningCount'] === 2, 'regolarità dei periodi di lavorazione');
+    verifyStatistics($result['recordCount'] === 7 && count($result['days']['2026-10-19']['segments']) === 5, 'MISSING incluso solo all’istante della lettura e mostrato nella timeline');
+    $pointDates = $service->availableDates([$machine->id]);
+    verifyStatistics($pointDates[$machine->id][2026]['months'][10] === [18, 19, 20, 22], 'MISSING rende disponibile soltanto il giorno della lettura');
+    verifyStatistics($result['observed'] === 7.0 && $result['running'] === 4.0, 'durate ritagliate con dati reali e simulati e nessuna durata MISSING');
+    verifyStatistics($result['days']['2026-10-19']['running'] === 2.0 && $result['days']['2026-10-20']['running'] === 2.0, 'intervalli ripartiti alle mezzanotti');
+    verifyStatistics($result['unknown'] === 1.0 && $result['missing'] === 41.0, 'sconosciuto e assenza dati distinti');
+    verifyStatistics(abs($result['coverage'] - 100 * 7 / 48) < 0.000001 && $result['available'] === 24.0 && abs($result['utilization'] - 100 * 4 / 24) < 0.000001, 'copertura e utilizzo calcolati sul denominatore corretto');
+    verifyStatistics(abs($result['meanRun'] - 4 / 3) < 0.000001 && $result['runningCount'] === 3, 'regolarità dei periodi di lavorazione');
+    $real = $service->calculate($machine, $from, $until, 'real');
+    $simulated = $service->calculate($machine, $from, $until, 'simulated');
+    verifyStatistics($real['recordCount'] === 2 && $real['running'] === 1.0 && $simulated['recordCount'] === 5 && $simulated['running'] === 3.0, 'selettore separa dati reali e simulati mantenendo MISSING puntuale');
+    verifyStatistics($service->availableDates([$machine->id], 'real')[$machine->id][2026]['months'][10] === [19, 22], 'periodi disponibili filtrati per origine reale');
     // Dati aggiuntivi per verificare disponibilità e confini ISO anche in altri anni.
     foreach (['2024-02-29', '2024-12-30', '2025-01-01'] as $date) {
         $sampleDay = CarbonImmutable::parse($date, 'Europe/Rome');
         $add('IDLE', $sampleDay, $sampleDay->addHour(), $sampleDay->addHour());
     }
     $html = $run(['work_unit_id' => $machine->id, 'year' => 2026, 'week' => 43])->render();
-    verifyStatistics(! str_contains(mb_strtolower($html), 'simulat') && ! str_contains($html, 'name="calendar_mode"') && str_contains($html, '<svg') && str_contains($html, 'ps-timeline-day'), 'cruscotto renderizzato con grafici e timeline');
+    verifyStatistics(str_contains($html, 'id="ps-data-source"') && ! str_contains($html, 'name="calendar_mode"') && str_contains($html, '<svg') && str_contains($html, 'ps-timeline-day'), 'cruscotto renderizzato con grafici e timeline');
     $dst = CarbonImmutable::parse('2026-10-25', 'Europe/Rome');
     $dstResult = $service->calculate($machine, $dst, $dst->addDay());
     verifyStatistics(abs($dstResult['duration'] - 25) < 0.000001, 'giornata del cambio ora di 25 ore');
@@ -92,7 +101,7 @@ try {
     $weekView = $run(['work_unit_id' => $machine->id, 'year' => 2026, 'week' => 43]);
     verifyStatistics($weekView->getData()['from']->toDateString() === '2026-10-19' && $weekView->getData()['to']->toDateString() === '2026-10-25' && count($weekView->getData()['result']['days']) === 7, 'settimana ISO da lunedì a domenica');
     $dayView = $run(['work_unit_id' => $machine->id, 'year' => 2026, 'month' => 10, 'day' => 19]);
-    verifyStatistics(count($dayView->getData()['result']['days']) === 1 && $dayView->getData()['result']['running'] === 1.0, 'analisi di un singolo giorno');
+    verifyStatistics(count($dayView->getData()['result']['days']) === 1 && $dayView->getData()['result']['running'] === 2.0, 'analisi di un singolo giorno');
     $yearView = $run(['work_unit_id' => $machine->id, 'year' => 2025]);
     verifyStatistics(count($yearView->getData()['result']['days']) === 365 && count($yearView->getData()['chartDays']) === 12 && str_contains($yearView->render(), 'per mese'), 'analisi anno intero con grafici mensili');
     $leapView = $run(['work_unit_id' => $machine->id, 'year' => 2024]);
@@ -119,7 +128,7 @@ try {
         }
     }
     $options = $monthView->getData();
-    verifyStatistics($options['monthOptions'] === [10] && $options['weekOptions'] === [] && $options['dayOptions'] === [18, 19, 20], 'opzioni filtrate per macchina, anno e mese, inclusi intervalli a cavallo della mezzanotte');
+    verifyStatistics($options['monthOptions'] === [10] && $options['weekOptions'] === [] && $options['dayOptions'] === [18, 19, 20, 22], 'opzioni filtrate per macchina, anno e mese, inclusi intervalli a cavallo della mezzanotte');
     verifyStatistics($weekView->getData()['weekOptions'] === [42, 43] && $weekView->getData()['dayOptions'] === [], 'settimane filtrate per anno e giorni disabilitati senza mese');
     try {
         $run(['work_unit_id' => $machine->id, 'year' => 2026, 'month' => 9]);

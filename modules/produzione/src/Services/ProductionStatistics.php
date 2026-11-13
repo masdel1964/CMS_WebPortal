@@ -9,13 +9,18 @@ use Illuminate\Support\Facades\DB;
 class ProductionStatistics
 {
     /** Restituisce macchina → anno → mesi/giorni e settimane ISO per le tendine dipendenti. */
-    public function availableDates(array $machineIds): array
+    public function availableDates(array $machineIds, string $dataSource = 'all'): array
     {
         if (! $machineIds) {
             return [];
         }
         $placeholders = implode(',', array_fill(0, count($machineIds), '?'));
         $timezone = config('app.timezone');
+        $sourceFilter = match ($dataSource) {
+            'simulated' => ' AND h.is_simulated = TRUE',
+            'real' => ' AND h.is_simulated = FALSE',
+            default => '',
+        };
         // Unisce le date degli intervalli prima di espanderle: evita una serie per ogni record.
         // La fine è esclusa: un intervallo terminato a mezzanotte non copre il giorno successivo.
         $rows = DB::select("WITH date_ranges AS (
@@ -25,13 +30,18 @@ class ProductionStatistics
                 '[)'
             )) AS spans
             FROM \"PRD_work_unit_state\" h
-            WHERE h.is_simulated AND h.work_unit_id IN ($placeholders)
+            WHERE h.quality <> 'MISSING' AND h.work_unit_id IN ($placeholders)$sourceFilter
               AND h.started_at < LEAST(COALESCE(h.ended_at, h.last_observed_at), CURRENT_TIMESTAMP)
             GROUP BY h.work_unit_id
         ) SELECT r.work_unit_id, d.day::date AS day
           FROM date_ranges r CROSS JOIN LATERAL unnest(r.spans) AS s(span)
           CROSS JOIN LATERAL generate_series(lower(s.span)::timestamp, (upper(s.span) - 1)::timestamp, interval '1 day') AS d(day)
-          ORDER BY r.work_unit_id, day", [$timezone, $timezone, ...$machineIds]);
+          UNION
+          SELECT h.work_unit_id, (h.last_observed_at AT TIME ZONE ?)::date AS day
+          FROM \"PRD_work_unit_state\" h
+          WHERE h.quality = 'MISSING' AND h.work_unit_id IN ($placeholders)$sourceFilter
+            AND h.last_observed_at <= CURRENT_TIMESTAMP
+          ORDER BY work_unit_id, day", [$timezone, $timezone, ...$machineIds, $timezone, ...$machineIds]);
         $available = [];
         foreach ($rows as $row) {
             $day = new \DateTimeImmutable($row->day);
@@ -57,12 +67,21 @@ class ProductionStatistics
     }
 
     /** Analizza [from, until): il calendario attivo è scelto dal flag corrente della macchina. */
-    public function calculate(object $machine, CarbonImmutable $from, CarbonImmutable $until): array
+    public function calculate(object $machine, CarbonImmutable $from, CarbonImmutable $until, string $dataSource = 'all'): array
     {
-        // Il cruscotto attuale usa il dataset simulato SQL; non legge né modifica il JSON dello scanner.
+        // Modifica temporanea: include lo storico SQL reale e simulato.
         $rows = DB::table('PRD_work_unit_state as h')->join('PRD_state as s', 's.id', '=', 'h.state_id')
-            ->where('h.work_unit_id', $machine->id)->where('h.is_simulated', true)
-            ->where('h.started_at', '<', $until)->whereRaw('COALESCE(h.ended_at, h.last_observed_at) > ?', [$from])
+            ->where('h.work_unit_id', $machine->id)
+            ->when($dataSource !== 'all', fn ($query) => $query->where('h.is_simulated', $dataSource === 'simulated'))
+            ->where(function ($query) use ($from, $until) {
+                $query->where(function ($interval) use ($from, $until) {
+                    $interval->where('h.quality', '<>', 'MISSING')->where('h.started_at', '<', $until)
+                        ->whereRaw('COALESCE(h.ended_at, h.last_observed_at) > ?', [$from]);
+                })->orWhere(function ($point) use ($from, $until) {
+                    $point->where('h.quality', 'MISSING')->where('h.last_observed_at', '>=', $from)
+                        ->where('h.last_observed_at', '<', $until)->where('h.last_observed_at', '<=', CarbonImmutable::now());
+                });
+            })
             ->orderBy('h.started_at')->get(['h.*', 's.code', 's.name', 's.color']);
         $calendar = DB::table('PRD_work_unit_schedule')->where('use_standard_schedule', (bool) $machine->use_standard_schedule)
             ->when(! $machine->use_standard_schedule, fn ($q) => $q->where('work_unit_id', $machine->id))
@@ -91,13 +110,27 @@ class ProductionStatistics
             $start = max($from->getTimestamp(), CarbonImmutable::parse($row->started_at)->getTimestamp());
             // Un intervallo aperto non dimostra continuità oltre l'ultima osservazione.
             $stop = min($until->getTimestamp(), CarbonImmutable::now()->getTimestamp(), CarbonImmutable::parse($row->ended_at ?? $row->last_observed_at)->getTimestamp());
-            if ($stop <= $start) {
+            // MISSING attesta soltanto lo stato all'istante della lettura: nessuna durata dedotta.
+            $pointObservation = $row->quality === 'MISSING';
+            if ($pointObservation) {
+                $start = $stop = CarbonImmutable::parse($row->last_observed_at)->getTimestamp();
+            }
+            if (! $pointObservation && $stop <= $start) {
                 continue;
             }
             $duration = $stop - $start;
             $color = preg_match('/^#[0-9a-fA-F]{6}$/', $row->color ?? '') ? $row->color : '#64748b';
             $states[$row->code] ??= ['code' => $row->code, 'name' => $row->name, 'color' => $color, 'seconds' => 0, 'count' => 0, 'max' => 0];
             $states[$row->code]['seconds'] += $duration;
+            if ($pointObservation) {
+                $instant = CarbonImmutable::createFromTimestamp($start, $from->timezone);
+                $key = $instant->toDateString();
+                $days[$key]['segments'][] = ['name' => $row->name, 'color' => $color,
+                    'left' => 100 * ($start - $instant->startOfDay()->getTimestamp()) / $days[$key]['duration'],
+                    'width' => 0, 'point' => true,
+                    'label' => $instant->format('H:i:s').' · '.$row->name.' · lettura puntuale'];
+                continue;
+            }
             $states[$row->code]['count']++;
             $states[$row->code]['max'] = max($states[$row->code]['max'], $duration);
             $episodes[] = ['name' => $row->name, 'code' => $row->code, 'color' => $color, 'start' => CarbonImmutable::createFromTimestamp($start, $from->timezone), 'end' => CarbonImmutable::createFromTimestamp($stop, $from->timezone), 'hours' => $duration / 3600];

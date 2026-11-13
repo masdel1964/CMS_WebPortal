@@ -22,6 +22,7 @@ class ProductionStatisticsController extends Controller
         $groups = $request->user()->groups()->where('user_groups.is_active', true)->pluck('user_groups.id');
         abort_unless($item->section->groups->pluck('id')->intersect($groups)->isNotEmpty(), 403);
         $data = $request->validate([
+            'data_source' => ['nullable', Rule::in(['all', 'simulated', 'real'])],
             'site_id' => ['nullable', 'integer', Rule::exists('sites', 'id')],
             'area_id' => ['nullable', 'integer', Rule::exists('PRD_area', 'id')->when($request->filled('site_id'), fn ($r) => $r->where('site_id', $request->input('site_id')))],
             'work_unit_id' => ['nullable', 'integer', Rule::exists('PRD_work_unit', 'id')],
@@ -41,7 +42,8 @@ class ProductionStatisticsController extends Controller
             throw ValidationException::withMessages(['work_unit_id' => 'La macchina non appartiene allo stabilimento/reparto selezionato.']);
         }
         // Le opzioni provengono dai giorni realmente coperti, non da intervalli di date inventati.
-        $availableDates = $statistics->availableDates($machines->pluck('id')->all());
+        $dataSource = $data['data_source'] ?? 'all';
+        $availableDates = $statistics->availableDates($machines->pluck('id')->all(), $dataSource);
         $machineDates = $machine ? ($availableDates[$machine->id] ?? []) : [];
         $years = array_keys($machineDates);
         $today = CarbonImmutable::today(config('app.timezone'));
@@ -98,7 +100,7 @@ class ProductionStatisticsController extends Controller
         $monthOptions = array_keys($machineDates[$selectedYear]['months'] ?? []);
         $weekOptions = $selectedMonth === null ? ($machineDates[$selectedYear]['weeks'] ?? []) : [];
         $dayOptions = $selectedMonth !== null ? ($machineDates[$selectedYear]['months'][$selectedMonth] ?? []) : [];
-        $result = $machine && $machineDates ? $statistics->calculate($machine, $from, $until) : null;
+        $result = $machine && $machineDates ? $statistics->calculate($machine, $from, $until, $dataSource) : null;
         $chartDays = $result ? array_values($result['days']) : [];
         // Riepiloga l’anno per mese, conservando dati giornalieri e timeline nel risultato completo.
         if ($result && $period === 'year') {
@@ -110,6 +112,6 @@ class ProductionStatisticsController extends Controller
             })->values()->all();
         }
 
-        return view('produzione::statistics-index', compact('sites', 'areas', 'machines', 'machine', 'data', 'from', 'to', 'result', 'period', 'selectedYear', 'selectedMonth', 'selectedWeek', 'selectedDay', 'years', 'months', 'chartDays', 'availableDates', 'monthOptions', 'weekOptions', 'dayOptions'));
+        return view('produzione::statistics-index', compact('dataSource', 'sites', 'areas', 'machines', 'machine', 'data', 'from', 'to', 'result', 'period', 'selectedYear', 'selectedMonth', 'selectedWeek', 'selectedDay', 'years', 'months', 'chartDays', 'availableDates', 'monthOptions', 'weekOptions', 'dayOptions'));
     }
 }

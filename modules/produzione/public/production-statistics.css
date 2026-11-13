@@ -20,3 +20,5 @@
 @media(max-width:450px){.prd-statistics .ps-kpis{grid-template-columns:1fr}}
 
 .prd-statistics .ps-time-axis{display:block;position:relative;height:18px;margin:18px 16px 8px;font-size:.8rem}.prd-statistics .ps-time-axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+
+.prd-statistics .page-header{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}.ps-data-source{display:flex;flex-direction:column;gap:6px;margin-left:auto}

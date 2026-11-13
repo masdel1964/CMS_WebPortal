@@ -4,6 +4,11 @@
     if (form && dataElement) {
         const available = JSON.parse(dataElement.textContent);
         const machine = form.elements.work_unit_id;
+        document.getElementById('ps-data-source')?.addEventListener('change', () => {
+            const params = new URLSearchParams(new FormData(form));
+            ['year', 'month', 'week', 'day'].forEach(key => params.delete(key));
+            window.location.assign(`${form.action.split('?')[0]}?${params}`);
+        });
         const year = form.elements.year;
         const month = form.elements.month;
         const week = form.elements.week;
